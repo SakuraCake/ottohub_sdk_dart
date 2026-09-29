@@ -59,10 +59,11 @@ class OldProfileApi extends BaseApi implements IOldProfileApi {
     int? offset,
     int? num,
   }) async {
-    // 2026-09 REST 迁移:/blog/favorite-list,blog_list 位于响应顶层。
+    // 2026-09 REST 迁移:/blog/favorite-list,blog_list 位于 data 下;
+    // 服务端要求 num 必传(缺省 400),默认 20。
     final response = await get('/blog/favorite-list', auth: true, queryParameters: {
       'offset': offset ?? 0,
-      'num': ?num,
+      'num': num ?? 20,
     });
     final list = topLevelListOf(response, 'blog_list')
         .map((e) => FavoriteBlogItem.fromJson(coerceStringInts(e, const [

@@ -15,9 +15,14 @@ Map<String, dynamic> coerceStringInts(Map<String, dynamic> map, List<String> key
         if (map[key] is String) key: int.tryParse(map[key] as String) ?? 0,
     };
 
-/// 从响应中取出名为 [key] 的顶层列表(新 REST 形状:`{status, blog_list: []}`)。
+/// 从响应中取出名为 [key] 的列表。
+///
+/// 兼容两种载荷层级:早期 REST 形状 `{status, key: []}`(列表在顶层)与
+/// 2026-09 末的 `{status, data: {key: []}}`(列表在 data 下,实测
+/// /video/history-list、/video/favorite-list、/blog/favorite-list、
+/// /blog/history-list 均已迁到 data 下)。
 List<Map<String, dynamic>> topLevelListOf(Map<String, dynamic> response, String key) {
-  final list = response[key];
+  final list = response[key] ?? (response['data'] as Map<String, dynamic>?)?[key];
   if (list is! List<dynamic>) return const [];
   return list.whereType<Map<String, dynamic>>().toList();
 }
