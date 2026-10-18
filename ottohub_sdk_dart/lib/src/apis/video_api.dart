@@ -60,7 +60,10 @@ abstract class IVideoApi {
   Future<VideoListData> getManageList({int? offset, int? num});
 
   /// 获取观看历史视频列表。
-  Future<VideoListData> getHistoryList();
+  ///
+  /// [offset]/[num]: 分页参数,形状对齐同族 /video/favorite-list、
+  /// /video/manage-list;服务端是否生效未契约化,原样透传。
+  Future<VideoListData> getHistoryList({int? offset, int? num});
 
   /// 保存观看历史进度。
   ///
@@ -240,8 +243,12 @@ class VideoApi extends BaseApi implements IVideoApi {
   }
 
   @override
-  Future<VideoListData> getHistoryList() async {
-    final response = await get('/video/history-list', auth: true);
+  Future<VideoListData> getHistoryList({int? offset, int? num}) async {
+    final params = <String, dynamic>{};
+    if (offset != null) params['offset'] = offset;
+    if (num != null) params['num'] = num;
+    final response =
+        await get('/video/history-list', auth: true, queryParameters: params);
     return VideoListData.fromJson(response['data'] as Map<String, dynamic>);
   }
 

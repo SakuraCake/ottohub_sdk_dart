@@ -1,3 +1,9 @@
+## 0.0.15
+
+- feat: `getHistoryList`/`getHistoryVideoList` 增加 `offset`/`num` 分页参数
+  (形状对齐同族 `/video/favorite-list`、`/video/manage-list`;服务端是否
+  生效未契约化,原样透传,调用方需对重复页判重兜底)。
+
 ## 0.0.13
 
 - fix: `getFollowingList`/`getFansList` 钳制 num 上限为 18

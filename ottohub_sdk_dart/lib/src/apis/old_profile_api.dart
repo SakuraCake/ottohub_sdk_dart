@@ -15,7 +15,10 @@ abstract class IOldProfileApi {
   Future<Map<String, dynamic>> getFavoriteVideoList({int? offset, int? num});
 
   /// 获取历史观看视频列表。
-  Future<List<VideoSummary>> getHistoryVideoList();
+  ///
+  /// [offset]/[num]: 分页参数,形状对齐同族 favorite-list(服务端是否生效
+  /// 未契约化,原样透传)。
+  Future<List<VideoSummary>> getHistoryVideoList({int? offset, int? num});
 
   /// 获取用户资料。
   Future<UserProfile> getUserProfile();
@@ -102,9 +105,16 @@ class OldProfileApi extends BaseApi implements IOldProfileApi {
   }
 
   @override
-  Future<List<VideoSummary>> getHistoryVideoList() async {
-    // 2026-09 REST 迁移:/video/history-list,video_list 位于响应顶层。
-    final response = await get('/video/history-list', auth: true);
+  Future<List<VideoSummary>> getHistoryVideoList({
+    int? offset,
+    int? num,
+  }) async {
+    // 2026-09 REST 迁移:/video/history-list,video_list 位于响应顶层;
+    // offset/num 形状对齐同族 favorite-list。
+    final response = await get('/video/history-list', auth: true, queryParameters: {
+      'offset': ?offset,
+      'num': ?num,
+    });
     return topLevelListOf(response, 'video_list')
         .map((e) => VideoSummary.fromJson(coerceStringInts(e, const [
               'vid',

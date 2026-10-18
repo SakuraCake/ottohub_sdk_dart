@@ -210,6 +210,13 @@ void main() {
       await api.getFavoriteList();
       await api.getManageList();
       await api.getHistoryList();
+      await api.getHistoryList(offset: 20, num: 20);
+      final historyQuery = verify(() => mockDio.get(
+            '/video/history-list',
+            queryParameters: captureAny(named: 'queryParameters'),
+          )).captured.last as Map<String, dynamic>;
+      expect(historyQuery['offset'], 20);
+      expect(historyQuery['num'], 20);
     });
 
     test('toggleLike / toggleFavorite', () async {
