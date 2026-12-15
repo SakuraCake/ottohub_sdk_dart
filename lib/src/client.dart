@@ -1,0 +1,218 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import 'config.dart';
+import 'http_engine.dart';
+import 'models.dart';
+
+part 'services/service_base.dart';
+part 'services/auth_service.dart';
+part 'services/video_service.dart';
+part 'services/blog_service.dart';
+part 'services/channel_service.dart';
+part 'services/following_service.dart';
+part 'services/comment_service.dart';
+part 'services/seiga_service.dart';
+part 'services/media_service.dart';
+part 'services/upload_service.dart';
+part 'services/moderation_service.dart';
+part 'services/message_service.dart';
+part 'services/chat_service.dart';
+part 'services/system_service.dart';
+part 'services/collection_service.dart';
+
+/// Cross-platform client for OTTOhub REST and chat APIs.
+class OttohubClient {
+  /// Creates a client. [options] requires explicit timeout and retry policy.
+  OttohubClient({required this.options, this.token, this.chatToken})
+    : _engine = HttpEngine(options) {
+    raw = RawApi(this);
+    auth = AuthService(this);
+    videos = VideoService(this);
+    blogs = BlogService(this);
+    posts = PostService(this);
+    channels = ChannelService(this);
+    following = FollowingService(this);
+    comments = CommentService(this);
+    seiga = SeigaService(this);
+    media = MediaService(this);
+    uploads = UploadService(this);
+    moderation = ModerationService(this);
+    messages = MessageService(this);
+    chat = ChatService(this);
+    system = SystemService(this);
+    collections = CollectionService(this);
+  }
+
+  /// Client configuration.
+  final OttohubOptions options;
+
+  final HttpEngine _engine;
+  bool _closed = false;
+
+  /// Low-level raw API access for routes without a typed convenience method.
+  late final RawApi raw;
+
+  /// Account and profile APIs.
+  late final AuthService auth;
+
+  /// Video APIs.
+  late final VideoService videos;
+
+  /// Blog APIs.
+  late final BlogService blogs;
+
+  /// Mobile post-list APIs confirmed in the official Android client.
+  late final PostService posts;
+
+  /// Channel APIs.
+  late final ChannelService channels;
+
+  /// User following and block APIs.
+  late final FollowingService following;
+
+  /// Comment and danmaku APIs.
+  late final CommentService comments;
+
+  /// Static-image APIs.
+  late final SeigaService seiga;
+
+  /// Media library APIs.
+  late final MediaService media;
+
+  /// Presigned upload workflows.
+  late final UploadService uploads;
+
+  /// Moderation and reporting APIs.
+  late final ModerationService moderation;
+
+  /// System messages and notifications.
+  late final MessageService messages;
+
+  /// Chat REST and WebSocket APIs.
+  late final ChatService chat;
+
+  /// Public system and slideshow APIs.
+  late final SystemService system;
+
+  /// User collections for videos and blogs.
+  late final CollectionService collections;
+
+  /// Main-site token held in memory only.
+  String? token;
+
+  /// Chat token held in memory only.
+  String? chatToken;
+
+  /// Releases owned HTTP resources.
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    options.httpTransport.close();
+  }
+
+  Future<ApiResponse<T>> _request<T>({
+    required String method,
+    required String path,
+    required JsonDecoder<T> decode,
+    ApiHost host = ApiHost.main,
+    Map<String, Object?>? query,
+    Map<String, String> headers = const {},
+    Object? body,
+    bool formEncoded = false,
+  }) {
+    if (_closed) throw StateError('OttohubClient is closed.');
+    final base = switch (host) {
+      ApiHost.main => options.apiBaseUri,
+      ApiHost.chat => options.chatBaseUri,
+      ApiHost.download => options.downloadBaseUri,
+    };
+    final uri = _buildUri(base, path, query);
+    return _engine.request<T>(
+      uri: uri,
+      method: method,
+      decode: decode,
+      headers: headers,
+      body: body,
+      formEncoded: formEncoded,
+    );
+  }
+
+  Uri _buildUri(Uri base, String path, Map<String, Object?>? query) {
+    final normalized = path.startsWith('/') ? path : '/$path';
+    final endpoint = base.resolve(normalized);
+    if (query == null || query.isEmpty) return endpoint;
+    final values = <String, String>{...endpoint.queryParameters};
+    for (final entry in query.entries) {
+      final value = entry.value;
+      if (value != null) values[entry.key] = value.toString();
+    }
+    return endpoint.replace(queryParameters: values);
+  }
+
+  Future<http.Response> _upload({
+    required Uri uri,
+    required Stream<List<int>> bytes,
+    required int contentLength,
+    required String contentType,
+    Map<String, String> headers = const {},
+  }) {
+    if (_closed) throw StateError('OttohubClient is closed.');
+    return _engine.upload(
+      uri: uri,
+      bytes: bytes,
+      contentLength: contentLength,
+      contentType: contentType,
+      headers: headers,
+    );
+  }
+}
+
+/// Identifies one of the OTTOhub HTTP API services.
+enum ApiHost { main, chat, download }
+
+/// Generic request API for uncovered or newly added routes.
+class RawApi {
+  RawApi(this._client);
+
+  final OttohubClient _client;
+
+  /// Sends an API request and returns its decoded response envelope.
+  Future<ApiResponse<Object?>> request({
+    required String method,
+    required String path,
+    ApiHost host = ApiHost.main,
+    Map<String, Object?>? query,
+    Map<String, String> headers = const {},
+    Object? body,
+    bool formEncoded = false,
+  }) => _client._request<Object?>(
+    method: method,
+    path: path,
+    host: host,
+    query: query,
+    headers: headers,
+    body: body,
+    formEncoded: formEncoded,
+    decode: (value) => value,
+  );
+}
+
+/// WebSocket message stream for OTTOchat.
+class OttohubChatConnection {
+  OttohubChatConnection(this._channel);
+
+  final WebSocketChannel _channel;
+
+  /// Incoming frames.
+  Stream<Object?> get stream => _channel.stream;
+
+  /// Sends a JSON-encoded chat frame.
+  void send(JsonObject message) => _channel.sink.add(jsonEncode(message));
+
+  /// Closes the channel.
+  Future<void> close([int? code, String? reason]) =>
+      _channel.sink.close(code, reason);
+}

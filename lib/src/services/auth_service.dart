@@ -1,0 +1,145 @@
+part of '../client.dart';
+
+/// Authentication, user lookup, and profile endpoints.
+class AuthService extends _ApiService {
+  AuthService(super.client);
+
+  /// Logs in and stores the returned token in this client.
+  Future<ApiResponse<LoginResult>> login({
+    required String uidOrEmail,
+    required String password,
+  }) async {
+    final result = await object<LoginResult>(
+      method: 'POST',
+      path: '/api/auth/login',
+      model: LoginResult.new,
+      body: {'uid_email': uidOrEmail, 'pw': password},
+    );
+    client.token = result.data.token;
+    return result;
+  }
+
+  /// Registers an account using the observed registration fields.
+  Future<ApiResponse<ApiObject>> register(JsonObject fields) => object(
+    method: 'POST',
+    path: '/api/auth/register',
+    model: ApiObject.new,
+    body: fields,
+  );
+
+  /// Requests an email verification code for registration.
+  Future<ApiResponse<ApiObject>> requestRegistrationCode(String email) =>
+      object(
+        method: 'POST',
+        path: '/api/auth/register/verification-code',
+        model: ApiObject.new,
+        body: {'email': email},
+      );
+
+  /// Submits a password reset request.
+  Future<ApiResponse<ApiObject>> resetPassword(JsonObject fields) => object(
+    method: 'POST',
+    path: '/api/auth/password-reset',
+    model: ApiObject.new,
+    body: fields,
+  );
+
+  /// Requests an email verification code for password reset.
+  Future<ApiResponse<ApiObject>> requestPasswordResetCode(String email) =>
+      object(
+        method: 'POST',
+        path: '/api/auth/password-reset/verification-code',
+        model: ApiObject.new,
+        body: {'email': email},
+      );
+
+  /// Registers the active token with the API.
+  Future<ApiResponse<ApiObject>> signIn() => object(
+    method: 'POST',
+    path: '/api/auth/sign-in',
+    model: ApiObject.new,
+    body: tokenBody(),
+  );
+
+  /// Reads the current account profile.
+  Future<ApiResponse<Profile>> getProfile() => object(
+    method: 'GET',
+    path: '/api/profile',
+    model: Profile.new,
+    query: tokenQuery(null),
+  );
+
+  /// Updates profile fields.
+  Future<ApiResponse<Profile>> updateProfile(JsonObject fields) => object(
+    method: 'PATCH',
+    path: '/api/profile',
+    model: Profile.new,
+    body: tokenBody(fields),
+  );
+
+  /// Reads the caller's audit/reviewer status.
+  Future<ApiResponse<ApiObject>> getAuditStatus() => object(
+    method: 'GET',
+    path: '/api/profile/is-audit',
+    model: ApiObject.new,
+    query: tokenQuery(null),
+  );
+
+  /// Reads a public user profile by ID.
+  Future<ApiResponse<User>> getUser(String userId) => object(
+    method: 'GET',
+    path: '/api/user/${Uri.encodeComponent(userId)}',
+    model: User.new,
+  );
+
+  /// Searches users.
+  Future<ApiResponse<ApiPage<User>>> searchUsers({
+    required String searchTerm,
+    int offset = 0,
+    int limit = 20,
+  }) => page(
+    method: 'GET',
+    path: '/api/user/search',
+    listKey: 'user_list',
+    model: User.new,
+    query: {'search_term': searchTerm, 'offset': offset, 'num': limit},
+  );
+
+  /// Suggests usernames matching [match].
+  Future<ApiResponse<ApiPage<User>>> matchUsernames({
+    required String match,
+    int limit = 10,
+  }) => page(
+    method: 'GET',
+    path: '/api/user/username-match',
+    listKey: 'user_list',
+    model: User.new,
+    query: {'match': match, 'num': limit},
+  );
+
+  /// Uploads or selects an avatar resource using the observed profile API.
+  Future<ApiResponse<ApiObject>> updateAvatar(JsonObject fields) => object(
+    method: 'POST',
+    path: '/api/profile/avatar',
+    model: ApiObject.new,
+    body: tokenBody(fields),
+  );
+
+  /// Updates the horizontal profile cover.
+  Future<ApiResponse<ApiObject>> updateHorizontalCover(JsonObject fields) =>
+      object(
+        method: 'POST',
+        path: '/api/profile/cover-h',
+        model: ApiObject.new,
+        body: tokenBody(fields),
+      );
+
+  /// Updates the vertical profile cover.
+  Future<ApiResponse<ApiObject>> updateVerticalCover(JsonObject fields) =>
+      object(
+        method: 'POST',
+        path: '/api/profile/cover-v',
+        model: ApiObject.new,
+        body: tokenBody(fields),
+      );
+}

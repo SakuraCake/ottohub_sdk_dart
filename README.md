@@ -1,0 +1,96 @@
+# ottohub_dart_api
+
+Cross-platform Dart SDK for the OTTOhub website API and confirmed official Android API routes. It supports Dart VM, Flutter mobile and desktop, and Flutter Web. The API is observed from client applications and can change independently of this package.
+
+## Install
+
+Add `ottohub_dart_api` to the application's dependencies. The package uses `package:http` for HTTP, `web_socket_channel` for chat sockets, and generated JSON mappings for typed models.
+
+## Initialize
+
+Timeout and retry behavior must be explicitly configured. The default retry policy sends each request once.
+
+```dart
+import 'package:ottohub_dart_api/ottohub_dart_api.dart';
+
+final client = OttohubClient(
+  options: OttohubOptions(
+    requestTimeout: const Duration(seconds: 20),
+    retryPolicy: const RetryPolicy.none(),
+    jsonParsingMode: JsonParsingMode.strict,
+  ),
+);
+
+final videos = await client.videos.listNew(limit: 10, type: 2);
+for (final video in videos.data.items) {
+  print('${video.id}: ${video.title}');
+}
+
+client.close();
+```
+
+The retry policy sets total attempts, transient HTTP status codes, backoff, and whether non-idempotent methods may be retried. Write retries are disabled unless `retryUnsafeRequests` is explicitly enabled. The SDK does not persist credentials. Assign `client.token` or `client.chatToken` after obtaining them, and store them in the application if persistence is needed.
+
+`OttohubOptions.jsonParsingMode` controls JSON validation. The default `JsonParsingMode.lenient` converts common scalar mismatches such as numeric IDs and skips non-object list entries. Set it to `JsonParsingMode.strict` to reject mismatched typed fields, missing or incorrectly shaped lists, malformed list entries, pagination metadata, and total counts with `OttohubFormatException`.
+
+Known fields on typed models use generated `json_serializable` mappings. Models also retain unrecognized response fields in `ApiObject.json` and `toJson()`.
+
+## Pagination and infinite loading
+
+Paged service methods accept `offset` and `limit`. `ApiPager` accumulates those pages and exposes `items`, `hasMore`, `isLoading`, and `error`. Provide a loader callback to adapt any endpoint to the offset/limit convention. Flutter widgets can call `loadNextPage()` when the scroll position approaches the end and use `onChanged` to refresh their UI.
+
+```dart
+final videoPager = ApiPager<Video>(
+  pageSize: 20,
+  loader: ({required offset, required limit}) async {
+    final response = await client.videos.listNew(
+      offset: offset,
+      limit: limit,
+    );
+    return response.data;
+  },
+  onChanged: () => setState(() {}),
+);
+
+await videoPager.loadNextPage();
+// Call again when the user scrolls near the end.
+await videoPager.loadNextPage();
+// Pull-to-refresh can start over from the first page.
+await videoPager.refresh();
+```
+
+Concurrent page-load calls share one request. Failures are stored in `error`, and the same page can be retried by calling `loadNextPage()` again. Endpoints with a page number or cursor can also use `ApiPager` by translating the supplied offset and limit in the loader.
+
+## API coverage
+
+Typed services are available as `auth`, `videos`, `blogs`, `posts`, `channels`, `following`, `comments`, `seiga`, `media`, `uploads`, `moderation`, `messages`, `chat`, `system`, and `collections`. Models preserve unrecognized server fields through `ApiObject.json`. Responses expose typed `data` and the original response envelope through `ApiResponse.raw`.
+
+The SDK includes website account, video, blog, channel, following/block, comments/danmaku, media, moderation, messaging, slideshow, and chat APIs. Mobile routes are included where the survey confirmed their read behavior, including post feeds, video feed, and seiga discovery. APK strings without confirmation are not promoted to typed convenience methods. Use `client.raw.request` for additional routes.
+
+```dart
+final result = await client.raw.request(
+  method: 'GET',
+  path: '/api/example',
+  query: {'page': 1},
+);
+```
+
+HTTP, API, JSON-shape, and timeout failures use `OttohubException` subtypes. `OttohubApiException` includes HTTP status, API error code when available, and decoded response data.
+
+## HTTP customization
+
+The default transport uses `package:http`. Pass an `http.Client` to customize its behavior, or implement `OttohubHttpTransport` and pass it as `httpTransport`. This transport boundary can adapt Dio, a proxy-aware client, or a test transport without changing service code. Do not pass both options. `OttohubClient.close()` releases the configured transport.
+
+An adapter implements `send(http.BaseRequest)` by forwarding the request body, headers, and URI to the selected client and returns an `http.StreamedResponse`. Implement `close()` to release resources owned by the adapter. A Dio adapter can translate between Dio's request/response streams and these `package:http` types without adding Dio to this package's dependencies. Import `package:http/http.dart` as `http` in a custom transport implementation. WebSocket setup is separately customizable through `webSocketConnector`.
+
+## Uploads and chat
+
+`client.uploads` exposes presigned URL requests, multipart completion, media submission, and `putPresigned`/`putPresignedBytes` for streaming or in-memory transfers. The storage URL and required headers come from the API response. The SDK does not infer signing fields or log the signed URL.
+
+Use `client.chat.exchangeToken()` to exchange the main-site token, then call REST methods or `client.chat.connect(room)`. Chat HTTP uses the chat token as a Bearer token. The returned `OttohubChatConnection` exposes incoming frames, JSON sending, and close operations.
+
+## Validation
+
+Run `dart run build_runner build` after changing annotated model fields. Then run `dart analyze` and `dart test` from the package directory. The API survey is in [API_SURVEY.md](API_SURVEY.md).
+
+This package is distributed under the MIT License.

@@ -1,0 +1,157 @@
+part of '../client.dart';
+
+/// OTTOchat REST APIs and WebSocket connection setup.
+class ChatService extends _ApiService {
+  ChatService(super.client);
+
+  Future<ApiResponse<ApiObject>> exchangeToken({String? mainToken}) =>
+      object(
+        method: 'POST',
+        path: '/api/auth/exchange',
+        host: ApiHost.chat,
+        model: ApiObject.new,
+        body: {'main_token': mainToken ?? client.token},
+      ).then((response) {
+        final value = response.data.string('chat_token');
+        if (value != null) client.chatToken = value;
+        return response;
+      });
+
+  Future<ApiResponse<ApiObject>> me() => call(
+    method: 'GET',
+    path: '/api/auth/me',
+    host: ApiHost.chat,
+    decode: (value) => ApiObject(asJsonObject(value)),
+    headers: _authHeaders,
+  );
+
+  Future<ApiResponse<ApiObject>> logout() =>
+      call(
+        method: 'POST',
+        path: '/api/auth/logout',
+        host: ApiHost.chat,
+        decode: (value) => ApiObject(asJsonObject(value)),
+        headers: _authHeaders,
+      ).then((response) {
+        client.chatToken = null;
+        return response;
+      });
+
+  Future<ApiResponse<ApiPage<ApiObject>>> roomMessages(
+    String room, {
+    int limit = 50,
+    String? beforeId,
+  }) => _chatPage(
+    '/api/rooms/${Uri.encodeComponent(room)}/messages',
+    query: {'limit': limit, 'before_id': beforeId},
+    listKey: 'messages',
+  );
+
+  Future<ApiResponse<ApiPage<User>>> matchUsernames({
+    required String match,
+    int limit = 10,
+  }) => page(
+    method: 'GET',
+    path: '/api/user/username-match',
+    host: ApiHost.chat,
+    listKey: 'user_list',
+    model: User.new,
+    query: {'match': match, 'num': limit},
+    headers: _authHeaders,
+  );
+
+  Future<ApiResponse<ApiPage<ApiObject>>> blocks() =>
+      _chatPage('/api/blocks', listKey: 'blocks');
+
+  Future<ApiResponse<ApiObject>> addBlock(String userId) =>
+      _chatObject('POST', '/api/blocks', body: {'uid': userId});
+
+  Future<ApiResponse<ApiObject>> removeBlock(String userId) =>
+      _chatObject('DELETE', '/api/blocks/${Uri.encodeComponent(userId)}');
+
+  Future<ApiResponse<ApiObject>> deleteMessage(String id) =>
+      _chatObject('DELETE', '/api/messages/${Uri.encodeComponent(id)}');
+
+  Future<ApiResponse<ApiObject>> adminDeleteMessage(String id) =>
+      _chatObject('DELETE', '/api/admin/messages/${Uri.encodeComponent(id)}');
+
+  Future<ApiResponse<ApiPage<ApiObject>>> sensitiveWords() =>
+      _chatPage('/api/admin/sensitive-words', listKey: 'sensitive_words');
+
+  Future<ApiResponse<ApiObject>> addSensitiveWord(JsonObject fields) =>
+      _chatObject('POST', '/api/admin/sensitive-words', body: fields);
+
+  Future<ApiResponse<ApiObject>> deleteSensitiveWord(String id) => _chatObject(
+    'DELETE',
+    '/api/admin/sensitive-words/${Uri.encodeComponent(id)}',
+  );
+
+  Future<ApiResponse<ApiPage<ApiObject>>> mutes() =>
+      _chatPage('/api/admin/mutes', listKey: 'mutes');
+
+  Future<ApiResponse<ApiObject>> addMute(JsonObject fields) =>
+      _chatObject('POST', '/api/admin/mutes', body: fields);
+
+  Future<ApiResponse<ApiObject>> removeMute(String id) =>
+      _chatObject('DELETE', '/api/admin/mutes/${Uri.encodeComponent(id)}');
+
+  Future<ApiResponse<ApiObject>> setRoomAnnouncement(
+    String room,
+    JsonObject fields,
+  ) => _chatObject(
+    'PUT',
+    '/api/admin/rooms/${Uri.encodeComponent(room)}/announcement',
+    body: fields,
+  );
+
+  Future<ApiResponse<ApiObject>> clearRoomAnnouncement(String room) =>
+      _chatObject(
+        'DELETE',
+        '/api/admin/rooms/${Uri.encodeComponent(room)}/announcement',
+      );
+
+  OttohubChatConnection connect(String room) {
+    final token = client.chatToken;
+    if (token == null || token.isEmpty) {
+      throw StateError('Exchange or set a chat token before connecting.');
+    }
+    final base = client.options.chatBaseUri;
+    final uri = base.replace(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      path: '/ws',
+      queryParameters: {'room': room, 'token': token},
+    );
+    return OttohubChatConnection(client.options.webSocketConnector(uri));
+  }
+
+  Map<String, String> get _authHeaders => {
+    if (client.chatToken != null) 'Authorization': 'Bearer ${client.chatToken}',
+  };
+
+  Future<ApiResponse<ApiPage<ApiObject>>> _chatPage(
+    String path, {
+    Map<String, Object?>? query,
+    required String listKey,
+  }) => page(
+    method: 'GET',
+    path: path,
+    host: ApiHost.chat,
+    listKey: listKey,
+    model: ApiObject.new,
+    query: query,
+    headers: _authHeaders,
+  );
+
+  Future<ApiResponse<ApiObject>> _chatObject(
+    String method,
+    String path, {
+    Object? body,
+  }) => call(
+    method: method,
+    path: path,
+    host: ApiHost.chat,
+    body: body,
+    headers: _authHeaders,
+    decode: (value) => ApiObject(asJsonObject(value)),
+  );
+}
