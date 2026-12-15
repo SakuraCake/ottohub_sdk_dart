@@ -359,11 +359,43 @@ APK manifest 显示包名 `cn.ottohub.stc`，版本名 `3.0.4`，`versionCode=20
 | `GET /api/slideshow?token=…` | HTTP 403，已登录普通账号没有该管理列表权限 |
 | `POST /api/auth/sign-in` | HTTP 200，网页登录后调用 token 登录态登记接口 |
 
+## 通知、聊天室、合集、预签名与审核响应实测
+
+2026-12-15 使用已授权账号进行登录态只读 GET、聊天室 token 交换和签名 URL 申请。登录态查询仅记录键名与 JSON 类型，不保留账号字段值、token、对象存储地址或签名查询串。token 交换是取得聊天室 Bearer token 所需的认证步骤，未通过 WebSocket 发送事件，也未调用已读、消息删除、审核决定、上传或分片合并操作。
+
+| 接口 | HTTP 与实际响应结构 |
+| --- | --- |
+| `GET /api/im/conversations?offset=0&num=5` | HTTP 200，顶层 `status: string`、`data.user_list: array`。用户条目含 `uid: int`, `username: string`, `avatar_url: string`, `intro: string`, `last_message: string`, `last_time: string`, `new_message_num: int`。之前服务层按 `conversations` 解码，与本次实测不符 |
+| `GET /api/im/comment-replies?offset=0&num=5` | HTTP 200，`data.list: array`, `data.total: int`。本次当前账号无通知，数组为空，非空项目的结构由官网前端映射确认 |
+| `GET /api/im/mentions?offset=0&num=5` | HTTP 200，`data.list: array`, `data.total: int`。本次数组为空，非空项目的结构由官网前端映射确认 |
+| `GET /api/im/comment-replies/unread-count`、`GET /api/im/mentions/unread-count` | 均 HTTP 200，分别返回 `data.unread_count: int` |
+| `GET /api/im/unread-count` | HTTP 200，`data.new_message_num: string`，数值字段以字符串形式返回 |
+| `GET /api/im/messages?offset=0&num=5` | HTTP 404 且响应非 JSON，与当前前端引用的 `/api/im/messages` 路径一致。该路由的成功响应结构未能确认 |
+| 聊天室 `POST /api/auth/exchange` | HTTP 200，`data.chat_token: string`, `uid: int`, `username: string`, `is_admin: int` |
+| 聊天室 `GET /api/auth/me` | HTTP 200，`data.uid: int`, `username: string`, `is_admin: int`, `mute: null`。仅本次账号的 `mute` 值为空，不能据此排除有禁言记录时返回对象 |
+| 聊天室 `GET /api/rooms/main/messages?limit=5` | HTTP 200，`data.room: string`, `data.message_list: array`, `data.pinned_announcement: object`。消息含 `id: int`, `room: string`, `uid: int`, `username: string`, `content: string`, `created_at: string`, `reply: null`。本次样本的 `reply` 均为 null。公告含 `room: string`, `content: string`, `pinned: bool`, `updated_at: string`, `updated_by: int`。带 `before_id` 的历史查询也返回同一结构 |
+| 聊天室 `GET /api/blocks` | HTTP 200，`data.block_list: array`。本次为空 |
+| `GET /api/collection/videos/collections?uid=…` 与博客对应路径 | HTTP 200，顶层 `status: string`, `collection_list: array<string>`，无 `data` 包装。空合集也返回 `collection_list: []` |
+| `GET /api/collection/videos/collections/items` | HTTP 200，顶层 `status`, `video_list: array<object>`。实测条目包含 `vid`, `uid`, `collection_sort_order`, `like_count`, `favorite_count`, `view_count` 整数，及 `username`, `avatar_url`, `title`, `cover_url`, `time` 字符串 |
+| `GET /api/collection/blogs/collections/items` | HTTP 200，顶层 `status`, `blog_list: array<object>`。实测条目包含 `bid`, `uid`, `collection_sort_order`, `attached_vid`, `blog_type`, `forward_bid`, `like_count`, `favorite_count`, `comment_count`, `view_count` 整数；`attached_video` 和 `forward` 在本次样本为 null；`thumbnails` 为字符串数组；`username`, `avatar_url`, `title`, `content`, `time` 为字符串 |
+| `GET /api/collection/videos/{id}/collection` | HTTP 200，顶层 `status`, `collection: string`, `video_list`，视频条目结构与合集项目列表相同 |
+| `GET /api/collection/blogs/{id}/collection` | HTTP 200，顶层 `status`, `collection: string`, `blog_list`，博客条目结构与合集项目列表相同 |
+| `GET /api/video/video-presigned` 与封面签名路径 | HTTP 200，`data.url`, `file_name`, `path` 为字符串，`max_file_size`, `video_index` 为整数。申请封面签名时未传 `video_index`，服务端仍返回该字段 |
+| `GET /api/media/presigned` 与素材封面签名路径 | HTTP 200，`data.url`, `file_name`, `path` 为字符串，`max_file_size`, `media_index` 为整数 |
+| `GET /api/video/video-presigned-multipart?part_count=2` | HTTP 200，`data.upload_id`, `file_name`, `path` 为字符串；`video_index`, `max_file_size`, `part_count`, `min_part_size` 为整数；`parts` 是数组，每项含 `part_number: int`, `url: string` |
+| `GET /api/media/presigned_multipart?part_count=2` | HTTP 200，字段与视频分段响应类似，索引字段为 `media_index: int` |
+| `GET` 视频/素材替换分段预签名，使用不存在或非本人拥有的 ID | 分别 HTTP 403，`status: "error"`，`message` 分别为 `video_not_found_or_not_owned`、`media_not_owned`。替换成功响应因此未实测 |
+| `GET /api/moderation/logs?offset=0&num=5` | HTTP 200，`data.role: string`, `is_admin: int`, `is_audit: int`, `offset: int`, `num: int`, `logs: array`。日志样本含 `log_id`, `action`, `is_decisive`, `is_read`, `is_unread`, `operator_uid`, `owner_uid` 整数；`audit_type`, `created_at`, `operator_username`, `owner_username`, `view_role` 字符串；`target_id` 与 `reject_reason` 可以为 null；`target_detail` 是对象，其样本字段有 `type: string`, `uid: int`, `cover_url: string`, `target_id: null` |
+| `GET /api/moderation/logs/unread-count` | HTTP 200，`data.unread_count`, `unread_approved`, `unread_rejected` 均为整数 |
+| 普通账号读取视频、动态、静画、头像、封面、弹幕及评论审核队列和素材审核队列 | 均 HTTP 403。多数返回 `status: "error", message: "not_reviewer"`。弹幕和评论队列也返回 403，但本次未记录具体 `message` 值。队列成功响应无法用此账号实测；前端实现确认各列表键分别包括 `video_list`, `blog_list`, `seiga_list`, `avatar_list`, `cover_list`, `danmaku_list`, `comment_list`，记录字段见前端类型映射 |
+
+这些结果显示通知列表和聊天会话存在与当前 SDK 解码键不一致的情况。应以成功响应为依据更新类型模型，同时保留接口间顶层对象与 `data` 包装的差异。合集分页参数在请求中传递，但本次部分合集较长，带超大 offset 请求仍返回相同完整长度，故暂不能确认该合集路由实际采用 offset 分页。
+
 ## 尚未确认的边界
 
 - 没有服务器端 OpenAPI/Swagger 文档，以上目录是网页客户端覆盖面，不保证包括移动 APP、旧版接口、内部任务或未被当前页面导入的后端路由。
 - 公开第三方 Flutter 客户端还列出一组 `module`/`action` 查询式旧接口。其服务端可用性与当前状态未知，不能据此认定它们是官方支持接口。
-- 已验证账号登录与个人资料、历史记录、未读计数等认证态 GET。私信消息列表、个人收藏、创作管理、上传、内容审核操作和聊天室 token 交换仍未实测。素材收藏目录接口只根据部署版前端静态代码记录，未在线调用。
+- 已验证账号登录与个人资料、历史记录、未读计数、会话列表、评论回复与提及通知、审核日志、合集和预签名接口的认证态只读响应。系统私信 `/api/im/messages` 在本次请求中返回 HTTP 404，会话详情消息接口尚未单独实测。实际文件上传、个人收藏、创作管理与内容审核决定仍未执行。素材收藏目录接口只根据部署版前端静态代码记录，未在线调用。
 - 除上文列出的匿名 GET 实测项外，Android v3.0.4 APK 中其他 API 路径仍是 Flutter AOT 可打印字符串候选，其方法、参数、活动调用情况与服务端支持状态未确认。
 - 下载中心 `/api/data` 已匿名 GET 验证；`/api/legal` 无参数请求返回 HTTP 400，其所需参数未确认。
 - Android v3.0.4 移动端专用只读路由已对少数公开列表和详情端点做匿名 GET 验证。仅确认本次请求形状下观察到的状态与字段结构，未穷举参数，也未确认所有 APK 字符串均为活动调用。
