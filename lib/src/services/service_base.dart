@@ -87,6 +87,21 @@ class _ApiService {
           : null;
       final totalCount =
           readApiInt(data['total_count']) ?? readApiInt(paginationTotal);
+      final hasMoreValue =
+          data['has_more'] ??
+          (pagination is Map ? asJsonObject(pagination)['has_more'] : null);
+      final nextCursor =
+          data['next_cursor'] ??
+          (pagination is Map ? asJsonObject(pagination)['next_cursor'] : null);
+      final nextPage = readApiInt(
+        data['next_page'] ??
+            (pagination is Map ? asJsonObject(pagination)['next_page'] : null),
+      );
+      if (parsingMode == JsonParsingMode.strict &&
+          hasMoreValue != null &&
+          hasMoreValue is! bool) {
+        throw FormatException('Expected a boolean has_more value in $path.');
+      }
       if (parsingMode == JsonParsingMode.strict &&
           ((data.containsKey('total_count') &&
                   data['total_count'] != null &&
@@ -101,6 +116,9 @@ class _ApiService {
         items: items,
         totalCount: totalCount,
         pagination: pagination is Map ? asJsonObject(pagination) : null,
+        hasMore: hasMoreValue is bool ? hasMoreValue : null,
+        nextCursor: nextCursor,
+        nextPage: nextPage,
       );
     },
   );

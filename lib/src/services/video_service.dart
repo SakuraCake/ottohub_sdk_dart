@@ -4,6 +4,22 @@ part of '../client.dart';
 class VideoService extends _ApiService {
   VideoService(super.client);
 
+  /// Creates an infinite-loading pager for the new-video feed.
+  ApiPager<Video> newPager({
+    int pageSize = 20,
+    int? type,
+    int preloadThreshold = 0,
+    void Function()? onChanged,
+    ApiItemKey<Video>? itemKey,
+  }) => ApiPager<Video>(
+    pageSize: pageSize,
+    preloadThreshold: preloadThreshold,
+    onChanged: onChanged,
+    itemKey: itemKey ?? (video) => video.id,
+    loader: ({required offset, required limit}) =>
+        listNew(offset: offset, limit: limit, type: type).then((r) => r.data),
+  );
+
   Future<ApiResponse<ApiPage<Video>>> listNew({
     int offset = 0,
     int limit = 20,

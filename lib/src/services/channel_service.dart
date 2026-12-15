@@ -4,6 +4,29 @@ part of '../client.dart';
 class ChannelService extends _ApiService {
   ChannelService(super.client);
 
+  /// Creates a one-based page-number pager for channel discovery.
+  ApiPageNumberPager<Channel> listPager({
+    int pageSize = 20,
+    String? sort,
+    String? order,
+    String? keyword,
+    int preloadThreshold = 0,
+    void Function()? onChanged,
+    ApiItemKey<Channel>? itemKey,
+  }) => ApiPageNumberPager<Channel>(
+    pageSize: pageSize,
+    preloadThreshold: preloadThreshold,
+    onChanged: onChanged,
+    itemKey: itemKey ?? (channel) => channel.id,
+    loader: ({required page, required limit}) => list(
+      pageNumber: page,
+      pageSize: limit,
+      sort: sort,
+      order: order,
+      keyword: keyword,
+    ).then((r) => r.data),
+  );
+
   Future<ApiResponse<ApiPage<Channel>>> list({
     int pageNumber = 1,
     int pageSize = 20,

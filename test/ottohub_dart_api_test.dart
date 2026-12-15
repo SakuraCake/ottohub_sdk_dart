@@ -123,6 +123,34 @@ void main() {
       client.close();
     });
 
+    test('channel pager requests one-based page numbers', () async {
+      final requestedPages = <String>[];
+      final httpClient = MockClient((request) async {
+        requestedPages.add(request.url.queryParameters['page']!);
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'data': {
+              'channels': [
+                {'channel_id': requestedPages.length.toString()},
+              ],
+              'pagination': {'page': requestedPages.length, 'limit': 1},
+            },
+          }),
+          200,
+        );
+      });
+      final client = OttohubClient(options: optionsFor(httpClient));
+      final pager = client.channels.listPager(pageSize: 1, keyword: 'dart');
+
+      await pager.loadNextPage();
+      await pager.loadNextPage();
+
+      expect(requestedPages, ['1', '2']);
+      expect(pager.items.map((channel) => channel.id), ['1', '2']);
+      client.close();
+    });
+
     test(
       'parses a confirmed collection list without a data envelope',
       () async {

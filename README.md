@@ -37,7 +37,7 @@ Known fields on typed models use generated `json_serializable` mappings. Models 
 
 ## Pagination and infinite loading
 
-Paged service methods accept `offset` and `limit`. `ApiPager` accumulates those pages and exposes `items`, `hasMore`, `isLoading`, and `error`. Provide a loader callback to adapt any endpoint to the offset/limit convention. Flutter widgets can call `loadNextPage()` when the scroll position approaches the end and use `onChanged` to refresh their UI.
+Paged service methods accept `offset` and `limit`. `ApiPager` accumulates those pages and exposes immutable `items`, `hasMore`, initial/loading-more states, and `error`. It supports refresh, retry, concurrent-call coalescing, optional stable-key deduplication, custom end detection, and threshold-based `loadIfNeeded()`. A failed request updates `error` and rethrows to the awaiting caller.
 
 ```dart
 final videoPager = ApiPager<Video>(
@@ -59,7 +59,9 @@ await videoPager.loadNextPage();
 await videoPager.refresh();
 ```
 
-Concurrent page-load calls share one request. Failures are stored in `error`, and the same page can be retried by calling `loadNextPage()` again. Endpoints with a page number or cursor can also use `ApiPager` by translating the supplied offset and limit in the loader.
+Common feeds also have service factories, for example `client.videos.newPager()`, `client.blogs.latestPager()`, `client.seiga.latestPager()`, `client.auth.searchUsersPager(searchTerm: ...)`, and `client.channels.listPager()`. The channel factory uses `ApiPageNumberPager` for its one-based `page`/`limit` contract. `ApiCursorPager` handles endpoints that provide cursors. For chat history, `roomMessagesPager` requires a cursor extractor because message ordering and cursor fields must come from the response contract used by the application.
+
+Set `preloadThreshold` and call `loadIfNeeded(remainingItems: ...)` from a scroll listener to trigger loading ahead of the end. The package exposes generic callbacks and state, leaving Flutter widget/controller choices to the application. Adjacent capabilities that can complement pagination as service contracts mature include request cancellation, response caching, and batch operations. Upload flows already provide a reusable higher-level workflow.
 
 ## API coverage
 

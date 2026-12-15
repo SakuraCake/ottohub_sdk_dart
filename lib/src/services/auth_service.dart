@@ -4,6 +4,25 @@ part of '../client.dart';
 class AuthService extends _ApiService {
   AuthService(super.client);
 
+  /// Creates an infinite-loading pager for user search results.
+  ApiPager<User> searchUsersPager({
+    required String searchTerm,
+    int pageSize = 20,
+    int preloadThreshold = 0,
+    void Function()? onChanged,
+    ApiItemKey<User>? itemKey,
+  }) => ApiPager<User>(
+    pageSize: pageSize,
+    preloadThreshold: preloadThreshold,
+    onChanged: onChanged,
+    itemKey: itemKey ?? (user) => user.id,
+    loader: ({required offset, required limit}) => searchUsers(
+      searchTerm: searchTerm,
+      offset: offset,
+      limit: limit,
+    ).then((r) => r.data),
+  );
+
   /// Logs in and stores the returned token in this client.
   Future<ApiResponse<LoginResult>> login({
     required String uidOrEmail,

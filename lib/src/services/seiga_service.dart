@@ -4,6 +4,25 @@ part of '../client.dart';
 class SeigaService extends _ApiService {
   SeigaService(super.client);
 
+  /// Creates an infinite-loading pager for the latest static-image feed.
+  ApiPager<Seiga> latestPager({
+    int pageSize = 20,
+    int? isGore,
+    int preloadThreshold = 0,
+    void Function()? onChanged,
+    ApiItemKey<Seiga>? itemKey,
+  }) => ApiPager<Seiga>(
+    pageSize: pageSize,
+    preloadThreshold: preloadThreshold,
+    onChanged: onChanged,
+    itemKey: itemKey ?? (seiga) => seiga.id,
+    loader: ({required offset, required limit}) => latest(
+      offset: offset,
+      limit: limit,
+      isGore: isGore,
+    ).then((r) => r.data),
+  );
+
   Future<ApiResponse<ApiPage<Seiga>>> latest({
     int offset = 0,
     int limit = 20,

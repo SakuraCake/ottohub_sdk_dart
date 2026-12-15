@@ -47,6 +47,39 @@ class ChatService extends _ApiService {
     listKey: 'messages',
   );
 
+  /// Creates a cursor pager for room history. The API sends the previous
+  /// message id as [before_id], so [cursorFromPage] should return the oldest
+  /// message id from each decoded page when the server does not return an
+  /// explicit `next_cursor` field.
+  ApiCursorPager<ApiObject, String> roomMessagesPager(
+    String room, {
+    required String? Function(ApiPage<ApiObject> page) cursorFromPage,
+    int pageSize = 50,
+    String? initialCursor,
+    int preloadThreshold = 0,
+    void Function()? onChanged,
+    ApiItemKey<ApiObject>? itemKey,
+  }) => ApiCursorPager<ApiObject, String>(
+    pageSize: pageSize,
+    initialCursor: initialCursor,
+    preloadThreshold: preloadThreshold,
+    onChanged: onChanged,
+    itemKey:
+        itemKey ??
+        (message) => message.string('message_id') ?? message.string('id'),
+    loader: ({required cursor, required limit}) async {
+      final page = await roomMessages(room, limit: limit, beforeId: cursor);
+      final data = page.data;
+      final nextCursor = data.nextCursor?.toString() ?? cursorFromPage(data);
+      return ApiCursorPage<ApiObject, String>(
+        items: data.items,
+        hasMore: data.hasMore ?? nextCursor != null,
+        nextCursor: nextCursor,
+        totalCount: data.totalCount,
+      );
+    },
+  );
+
   Future<ApiResponse<ApiPage<User>>> matchUsernames({
     required String match,
     int limit = 10,

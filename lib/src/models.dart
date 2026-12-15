@@ -641,7 +641,14 @@ class ApiResponse<T> {
 /// A list payload with optional API pagination metadata.
 class ApiPage<T> {
   /// Creates a page.
-  const ApiPage({required this.items, this.totalCount, this.pagination});
+  const ApiPage({
+    required this.items,
+    this.totalCount,
+    this.pagination,
+    this.hasMore,
+    this.nextCursor,
+    this.nextPage,
+  });
 
   /// Page items.
   final List<T> items;
@@ -651,4 +658,13 @@ class ApiPage<T> {
 
   /// Raw pagination metadata when returned by the endpoint.
   final JsonObject? pagination;
+
+  /// Explicit continuation flag when returned by the endpoint.
+  final bool? hasMore;
+
+  /// Cursor for the next request when returned by the endpoint.
+  final Object? nextCursor;
+
+  /// One-based page number for the next request when returned by the endpoint.
+  final int? nextPage;
 }

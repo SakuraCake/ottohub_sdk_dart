@@ -6,6 +6,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'config.dart';
 import 'http_engine.dart';
 import 'models.dart';
+import 'pagination.dart';
 
 part 'services/service_base.dart';
 part 'services/auth_service.dart';

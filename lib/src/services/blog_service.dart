@@ -4,6 +4,25 @@ part of '../client.dart';
 class BlogService extends _ApiService {
   BlogService(super.client);
 
+  /// Creates an infinite-loading pager for the latest blog feed.
+  ApiPager<Blog> latestPager({
+    int pageSize = 20,
+    int? isGore,
+    int preloadThreshold = 0,
+    void Function()? onChanged,
+    ApiItemKey<Blog>? itemKey,
+  }) => ApiPager<Blog>(
+    pageSize: pageSize,
+    preloadThreshold: preloadThreshold,
+    onChanged: onChanged,
+    itemKey: itemKey ?? (blog) => blog.id,
+    loader: ({required offset, required limit}) => latest(
+      offset: offset,
+      limit: limit,
+      isGore: isGore,
+    ).then((r) => r.data),
+  );
+
   Future<ApiResponse<ApiPage<Blog>>> latest({
     int offset = 0,
     int limit = 20,

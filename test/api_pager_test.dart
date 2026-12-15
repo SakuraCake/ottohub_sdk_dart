@@ -58,25 +58,93 @@ void main() {
       expect(pager.isLoading, isFalse);
     });
 
-    test('stores load errors and retries from the same offset', () async {
+    test(
+      'stores load errors, rethrows them, and retries same offset',
+      () async {
+        var requests = 0;
+        final pager = ApiPager<int>(
+          pageSize: 2,
+          loader: ({required offset, required limit}) async {
+            requests++;
+            if (requests == 1) throw StateError('temporary failure');
+            return const ApiPage<int>(items: [1]);
+          },
+        );
+
+        await expectLater(pager.loadNextPage(), throwsA(isA<StateError>()));
+        expect(pager.error, isA<StateError>());
+        expect(pager.nextOffset, 0);
+
+        await pager.loadNextPage();
+        expect(pager.error, isNull);
+        expect(pager.items, [1]);
+        expect(pager.hasMore, isFalse);
+      },
+    );
+
+    test('deduplicates items and preloads at a threshold', () async {
       var requests = 0;
       final pager = ApiPager<int>(
         pageSize: 2,
+        preloadThreshold: 1,
+        itemKey: (item) => item,
         loader: ({required offset, required limit}) async {
           requests++;
-          if (requests == 1) throw StateError('temporary failure');
-          return const ApiPage<int>(items: [1]);
+          return ApiPage<int>(
+            items: requests == 1 ? [1, 2] : [2, 3],
+            totalCount: 3,
+          );
+        },
+      );
+
+      await pager.loadIfNeeded(remainingItems: 2);
+      expect(requests, 0);
+      await pager.loadIfNeeded(remainingItems: 1);
+      expect(pager.items, [1, 2]);
+      await pager.loadNextPage();
+      expect(pager.items, [1, 2, 3]);
+    });
+
+    test('supports one-based page-number APIs', () async {
+      final pages = <int>[];
+      final pager = ApiPageNumberPager<int>(
+        pageSize: 2,
+        loader: ({required page, required limit}) async {
+          pages.add(page);
+          return ApiPage<int>(items: page == 1 ? [1, 2] : [3], totalCount: 3);
         },
       );
 
       await pager.loadNextPage();
-      expect(pager.error, isA<StateError>());
-      expect(pager.nextOffset, 0);
+      await pager.loadNextPage();
+      expect(pages, [1, 2]);
+      expect(pager.items, [1, 2, 3]);
+      expect(pager.nextPage, 3);
+    });
+
+    test('supports cursor APIs and refreshes the cursor', () async {
+      final cursors = <String?>[];
+      final pager = ApiCursorPager<int, String>(
+        pageSize: 2,
+        loader: ({required cursor, required limit}) async {
+          cursors.add(cursor);
+          if (cursor == null) {
+            return const ApiCursorPage<int, String>(
+              items: [1, 2],
+              hasMore: true,
+              nextCursor: 'c1',
+            );
+          }
+          return const ApiCursorPage<int, String>(items: [3], hasMore: false);
+        },
+      );
 
       await pager.loadNextPage();
-      expect(pager.error, isNull);
-      expect(pager.items, [1]);
-      expect(pager.hasMore, isFalse);
+      await pager.loadNextPage();
+      expect(cursors, [null, 'c1']);
+      expect(pager.items, [1, 2, 3]);
+      await pager.refresh();
+      expect(cursors, [null, 'c1', null]);
     });
 
     test('refresh resets accumulated pages and notifies the view', () async {
@@ -97,6 +165,28 @@ void main() {
       expect(pager.items, [2]);
       expect(pager.nextOffset, 1);
       expect(notifications, 5);
+    });
+
+    test('ignores a stale page that completes after refresh', () async {
+      final oldPage = Completer<ApiPage<int>>();
+      var requests = 0;
+      final pager = ApiPager<int>(
+        pageSize: 1,
+        loader: ({required offset, required limit}) {
+          requests++;
+          if (requests == 1) return oldPage.future;
+          return Future.value(const ApiPage<int>(items: [2], totalCount: 1));
+        },
+      );
+
+      final oldRequest = pager.loadNextPage();
+      await Future<void>.delayed(Duration.zero);
+      await pager.refresh();
+      oldPage.complete(const ApiPage<int>(items: [1], totalCount: 1));
+      await oldRequest;
+
+      expect(pager.items, [2]);
+      expect(pager.isLoading, isFalse);
     });
   });
 }
