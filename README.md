@@ -35,6 +35,18 @@ The retry policy sets total attempts, transient HTTP status codes, backoff, and 
 
 Known fields on typed models use generated `json_serializable` mappings. Models also retain unrecognized response fields in `ApiObject.json` and `toJson()`.
 
+## Markdown text
+
+Text fields are returned with their original Markdown source. Models expose `markdownContent`, `markdownIntro`, or `markdownDescription` for common content fields. `ApiObject.markdown('field_name')` wraps any string field, including fields added by the server after this SDK version. `MarkdownText.toHtml()` renders common Markdown, fenced code, tables, strikethrough, and autolinks while escaping HTML tags from the source.
+
+```dart
+final post = response.data.items.first;
+final html = post.markdownContent?.toHtml();
+final anyText = response.data.items.first.markdown('summary')?.toHtml();
+```
+
+For Flutter, pass the source to the Markdown widget used by the application. When inserting generated HTML into a browser DOM, apply the application's HTML sanitization policy.
+
 ## Pagination and infinite loading
 
 Paged service methods accept `offset` and `limit`. `ApiPager` accumulates those pages and exposes immutable `items`, `hasMore`, initial/loading-more states, and `error`. It supports refresh, retry, concurrent-call coalescing, optional stable-key deduplication, custom end detection, and threshold-based `loadIfNeeded()`. A failed request updates `error` and rethrows to the awaiting caller.
@@ -67,7 +79,7 @@ Set `preloadThreshold` and call `loadIfNeeded(remainingItems: ...)` from a scrol
 
 Typed services are available as `auth`, `videos`, `blogs`, `posts`, `channels`, `following`, `comments`, `seiga`, `media`, `uploads`, `moderation`, `messages`, `chat`, `system`, and `collections`. Models preserve unrecognized server fields through `ApiObject.json`. Responses expose typed `data` and the original response envelope through `ApiResponse.raw`.
 
-The SDK includes website account, video, blog, channel, following/block, comments/danmaku, media, moderation, messaging, slideshow, and chat APIs. Mobile routes are included where the survey confirmed their read behavior, including post feeds, video feed, and seiga discovery. APK strings without confirmation are not promoted to typed convenience methods. Use `client.raw.request` for additional routes.
+The SDK includes website account, video, blog, channel, following/block, comments/danmaku, media, moderation, messaging, slideshow, and chat APIs. Mobile routes are included where the survey confirmed their read behavior, including typed post feeds, video feed, and seiga discovery. Unknown response fields remain available through `ApiObject.json`. Use `client.raw.request` for additional routes.
 
 ```dart
 final result = await client.raw.request(

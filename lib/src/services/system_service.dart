@@ -58,16 +58,16 @@ class SystemService extends _ApiService {
         body: tokenBody({'items': items}),
       );
 
-  Future<ApiResponse<ApiObject>> launchScreen() => object(
+  Future<ApiResponse<LaunchScreen>> launchScreen() => object(
     method: 'GET',
     path: '/api/system/launch-screen',
-    model: ApiObject.new,
+    model: LaunchScreen.new,
   );
 
-  Future<ApiResponse<ApiObject>> downloadMetadata() => object(
+  Future<ApiResponse<DownloadMetadata>> downloadMetadata() => object(
     method: 'GET',
     path: '/api/data',
     host: ApiHost.download,
-    model: ApiObject.new,
+    model: DownloadMetadata.new,
   );
 }

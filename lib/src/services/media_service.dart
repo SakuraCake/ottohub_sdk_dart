@@ -91,13 +91,15 @@ class MediaService extends _ApiService {
     body: tokenBody({'reason': reason}),
   );
 
-  Future<ApiResponse<ApiObject>> update(String mediaId, JsonObject fields) =>
-      object(
-        method: 'POST',
-        path: '/api/media/${Uri.encodeComponent(mediaId)}/update',
-        model: ApiObject.new,
-        body: tokenBody(fields),
-      );
+  Future<ApiResponse<Media>> update(
+    String mediaId,
+    MediaUpdateRequest request,
+  ) => object(
+    method: 'POST',
+    path: '/api/media/${Uri.encodeComponent(mediaId)}/update',
+    model: Media.new,
+    body: tokenBody(request.toJson()),
+  );
 
   Future<ApiResponse<ApiObject>> appeal(String mediaId, {String? reason}) =>
       object(

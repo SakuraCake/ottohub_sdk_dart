@@ -50,6 +50,41 @@ void main() {
       client.close();
     });
 
+    test('maps mobile posts to their own typed model', () async {
+      final httpClient = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'status': 'success',
+            'data': {
+              'post_list': [
+                {
+                  'bid': 'post-1',
+                  'uid': 'user-1',
+                  'title': 'Post title',
+                  'content': '**post body**',
+                  'like_count': 4,
+                  'attached_vid': 'video-1',
+                },
+              ],
+            },
+          }),
+          200,
+        ),
+      );
+      final client = OttohubClient(options: optionsFor(httpClient));
+
+      final response = await client.posts.latest();
+
+      expect(response.data.items.single, isA<Post>());
+      expect(response.data.items.single.id, 'post-1');
+      expect(response.data.items.single.likeCount, 4);
+      expect(
+        response.data.items.single.markdownContent?.toHtml(),
+        contains('<strong>post body</strong>'),
+      );
+      client.close();
+    });
+
     test('sends JSON token body and stores login result token', () async {
       late String requestBody;
       final httpClient = MockClient((request) async {
@@ -75,6 +110,27 @@ void main() {
       });
       expect(response.data.userId, '42');
       expect(client.token, 'memory-token');
+      client.close();
+    });
+
+    test('sends Markdown source unchanged in comment requests', () async {
+      late Map<String, Object?> requestBody;
+      final httpClient = MockClient((request) async {
+        requestBody = jsonDecode(request.body) as Map<String, Object?>;
+        return http.Response(
+          jsonEncode({'status': 'success', 'data': {}}),
+          200,
+        );
+      });
+      final client = OttohubClient(options: optionsFor(httpClient), token: 't');
+
+      await client.comments.addBlogComment(
+        blogId: 'blog-1',
+        parentCommentId: 0,
+        content: const MarkdownText('**hello**'),
+      );
+
+      expect(requestBody['content'], '**hello**');
       client.close();
     });
 

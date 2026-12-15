@@ -72,15 +72,16 @@ class ChannelService extends _ApiService {
     query: tokenQuery(null),
   );
 
-  Future<ApiResponse<ApiPage<ApiObject>>> sections(String channelId) => page(
-    method: 'GET',
-    path: '/api/channel/${Uri.encodeComponent(channelId)}/sections',
-    listKey: 'sections',
-    model: ApiObject.new,
-    query: tokenQuery(null),
-  );
+  Future<ApiResponse<ApiPage<ChannelSection>>> sections(String channelId) =>
+      page(
+        method: 'GET',
+        path: '/api/channel/${Uri.encodeComponent(channelId)}/sections',
+        listKey: 'sections',
+        model: ChannelSection.new,
+        query: tokenQuery(null),
+      );
 
-  Future<ApiResponse<ApiPage<ApiObject>>> content(
+  Future<ApiResponse<ApiPage<ChannelContent>>> content(
     String channelId, {
     int offset = 0,
     int limit = 20,
@@ -89,11 +90,11 @@ class ChannelService extends _ApiService {
     method: 'GET',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/content',
     listKey: 'content',
-    model: ApiObject.new,
+    model: ChannelContent.new,
     query: {'offset': offset, 'num': limit, ...filters},
   );
 
-  Future<ApiResponse<ApiObject>> contentItem(
+  Future<ApiResponse<ChannelContent>> contentItem(
     String channelId,
     String type,
     String contentId,
@@ -101,10 +102,10 @@ class ChannelService extends _ApiService {
     method: 'GET',
     path:
         '/api/channel/${Uri.encodeComponent(channelId)}/content/${Uri.encodeComponent(type)}/${Uri.encodeComponent(contentId)}',
-    model: ApiObject.new,
+    model: ChannelContent.new,
   );
 
-  Future<ApiResponse<ApiPage<ApiObject>>> members(
+  Future<ApiResponse<ApiPage<ChannelMember>>> members(
     String channelId, {
     int pageNumber = 1,
     int pageSize = 20,
@@ -114,7 +115,7 @@ class ChannelService extends _ApiService {
     method: 'GET',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/members',
     listKey: 'members',
-    model: ApiObject.new,
+    model: ChannelMember.new,
     query: tokenQuery({
       'page': pageNumber,
       'limit': pageSize,
@@ -123,7 +124,7 @@ class ChannelService extends _ApiService {
     }),
   );
 
-  Future<ApiResponse<ApiPage<ApiObject>>> pendingMembers(
+  Future<ApiResponse<ApiPage<ChannelMember>>> pendingMembers(
     String channelId, {
     int pageNumber = 1,
     int pageSize = 20,
@@ -131,7 +132,7 @@ class ChannelService extends _ApiService {
     method: 'GET',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/members/pending',
     listKey: 'members',
-    model: ApiObject.new,
+    model: ChannelMember.new,
     query: tokenQuery({'page': pageNumber, 'limit': pageSize}),
   );
 
@@ -193,7 +194,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(),
   );
 
-  Future<ApiResponse<ApiPage<ApiObject>>> blacklist(
+  Future<ApiResponse<ApiPage<ChannelBlacklistEntry>>> blacklist(
     String channelId, {
     int offset = 0,
     int limit = 20,
@@ -201,7 +202,7 @@ class ChannelService extends _ApiService {
     method: 'GET',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/blacklist',
     listKey: 'blacklist',
-    model: ApiObject.new,
+    model: ChannelBlacklistEntry.new,
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
@@ -227,26 +228,26 @@ class ChannelService extends _ApiService {
     body: tokenBody(),
   );
 
-  Future<ApiResponse<ApiObject>> createSection(
+  Future<ApiResponse<ChannelSection>> createSection(
     String channelId,
-    JsonObject fields,
+    ChannelSectionRequest request,
   ) => object(
     method: 'POST',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/sections',
-    model: ApiObject.new,
-    body: tokenBody(fields),
+    model: ChannelSection.new,
+    body: tokenBody(request.toJson()),
   );
 
-  Future<ApiResponse<ApiObject>> updateSection(
+  Future<ApiResponse<ChannelSection>> updateSection(
     String channelId,
     String sectionId,
-    JsonObject fields,
+    ChannelSectionRequest request,
   ) => object(
     method: 'PUT',
     path:
         '/api/channel/${Uri.encodeComponent(channelId)}/sections/${Uri.encodeComponent(sectionId)}',
-    model: ApiObject.new,
-    body: tokenBody(fields),
+    model: ChannelSection.new,
+    body: tokenBody(request.toJson()),
   );
 
   Future<ApiResponse<ApiObject>> deleteSection(
@@ -260,7 +261,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(),
   );
 
-  Future<ApiResponse<ApiPage<ApiObject>>> notices(
+  Future<ApiResponse<ApiPage<ChannelNotice>>> notices(
     String channelId, {
     int offset = 0,
     int limit = 20,
@@ -268,11 +269,11 @@ class ChannelService extends _ApiService {
     method: 'GET',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/notices',
     listKey: 'notices',
-    model: ApiObject.new,
+    model: ChannelNotice.new,
     query: {'offset': offset, 'num': limit},
   );
 
-  Future<ApiResponse<ApiObject>> manageNotice(
+  Future<ApiResponse<ChannelNotice>> manageNotice(
     String channelId, {
     String? noticeId,
     required String method,
@@ -281,11 +282,11 @@ class ChannelService extends _ApiService {
     method: method,
     path:
         '/api/channel/${Uri.encodeComponent(channelId)}/notices${noticeId == null ? '' : '/${Uri.encodeComponent(noticeId)}'}',
-    model: ApiObject.new,
+    model: ChannelNotice.new,
     body: tokenBody(fields),
   );
 
-  Future<ApiResponse<ApiPage<ApiObject>>> pins(
+  Future<ApiResponse<ApiPage<ChannelPin>>> pins(
     String channelId, {
     int offset = 0,
     int limit = 20,
@@ -293,11 +294,11 @@ class ChannelService extends _ApiService {
     method: 'GET',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/pins',
     listKey: 'pins',
-    model: ApiObject.new,
+    model: ChannelPin.new,
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
-  Future<ApiResponse<ApiObject>> managePin(
+  Future<ApiResponse<ChannelPin>> managePin(
     String channelId, {
     required String method,
     String? type,
@@ -308,7 +309,7 @@ class ChannelService extends _ApiService {
     method: method,
     path:
         '/api/channel/${Uri.encodeComponent(channelId)}/pins${type == null || contentId == null ? '' : '/${Uri.encodeComponent(type)}/${Uri.encodeComponent(contentId)}'}${reorder ? '/sort' : ''}',
-    model: ApiObject.new,
+    model: ChannelPin.new,
     body: tokenBody(fields),
   );
 

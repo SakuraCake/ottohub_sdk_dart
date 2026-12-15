@@ -28,12 +28,15 @@ class CommentService extends _ApiService {
   Future<ApiResponse<ApiObject>> addBlogComment({
     required String blogId,
     required int parentCommentId,
-    required String content,
+    required MarkdownText content,
   }) => object(
     method: 'POST',
     path: '/api/comment/blogs/${Uri.encodeComponent(blogId)}',
     model: ApiObject.new,
-    body: tokenBody({'parent_bcid': parentCommentId, 'content': content}),
+    body: tokenBody({
+      'parent_bcid': parentCommentId,
+      'content': content.source,
+    }),
   );
 
   Future<ApiResponse<ApiPage<Comment>>> videoComments(
@@ -60,12 +63,15 @@ class CommentService extends _ApiService {
   Future<ApiResponse<ApiObject>> addVideoComment({
     required String videoId,
     required int parentCommentId,
-    required String content,
+    required MarkdownText content,
   }) => object(
     method: 'POST',
     path: '/api/comment/videos/${Uri.encodeComponent(videoId)}',
     model: ApiObject.new,
-    body: tokenBody({'parent_vcid': parentCommentId, 'content': content}),
+    body: tokenBody({
+      'parent_vcid': parentCommentId,
+      'content': content.source,
+    }),
   );
 
   Future<ApiResponse<ApiObject>> deleteBlogComment(String commentId) => object(

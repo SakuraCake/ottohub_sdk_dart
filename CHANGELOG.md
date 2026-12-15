@@ -1,5 +1,9 @@
 ## Unreleased
 
+* Add first-class Markdown source and cross-platform HTML conversion for API text fields.
+* Expand generated response models for mobile posts, profile data, media files, channel records, and download metadata.
+* Add typed profile, channel-section, and media update request models.
+* Add code-generated mappings for documented post-feed fields.
 * Centralize integer and numeric-string parsing for model fields and pagination metadata.
 * Add generated mappings for typed models while preserving unknown response fields.
 * Add configurable strict and lenient validation for paged response JSON shapes.

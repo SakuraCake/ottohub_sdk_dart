@@ -218,10 +218,25 @@ class BlogService extends _ApiService {
 class PostService extends _ApiService {
   PostService(super.client);
 
-  Future<ApiResponse<ApiPage<Blog>>> latest({int offset = 0, int limit = 20}) =>
+  /// Creates an infinite-loading pager for the mobile post feed.
+  ApiPager<Post> latestPager({
+    int pageSize = 20,
+    int preloadThreshold = 0,
+    void Function()? onChanged,
+    ApiItemKey<Post>? itemKey,
+  }) => ApiPager<Post>(
+    pageSize: pageSize,
+    preloadThreshold: preloadThreshold,
+    onChanged: onChanged,
+    itemKey: itemKey ?? (post) => post.id,
+    loader: ({required offset, required limit}) =>
+        latest(offset: offset, limit: limit).then((r) => r.data),
+  );
+
+  Future<ApiResponse<ApiPage<Post>>> latest({int offset = 0, int limit = 20}) =>
       _list('/api/posts/latest', 'post_list', {'offset': offset, 'num': limit});
 
-  Future<ApiResponse<ApiPage<Blog>>> popular({
+  Future<ApiResponse<ApiPage<Post>>> popular({
     required int timeLimit,
     int offset = 0,
     int limit = 20,
@@ -231,13 +246,13 @@ class PostService extends _ApiService {
     'num': limit,
   });
 
-  Future<ApiResponse<ApiPage<Blog>>> random({int limit = 1}) =>
+  Future<ApiResponse<ApiPage<Post>>> random({int limit = 1}) =>
       _list('/api/posts/random', 'post_list', {'num': limit});
 
-  Future<ApiResponse<ApiPage<Blog>>> feed({int offset = 0, int limit = 20}) =>
+  Future<ApiResponse<ApiPage<Post>>> feed({int offset = 0, int limit = 20}) =>
       _list('/api/posts/feed', 'post_list', {'offset': offset, 'num': limit});
 
-  Future<ApiResponse<ApiPage<Blog>>> search({
+  Future<ApiResponse<ApiPage<Post>>> search({
     required String searchTerm,
     int offset = 0,
     int limit = 20,
@@ -247,7 +262,7 @@ class PostService extends _ApiService {
     'num': limit,
   });
 
-  Future<ApiResponse<ApiPage<Blog>>> byUser(
+  Future<ApiResponse<ApiPage<Post>>> byUser(
     String userId, {
     int offset = 0,
     int limit = 20,
@@ -256,7 +271,7 @@ class PostService extends _ApiService {
     'num': limit,
   });
 
-  Future<ApiResponse<ApiPage<Blog>>> recommended({
+  Future<ApiResponse<ApiPage<Post>>> recommended({
     int offset = 0,
     int limit = 20,
   }) => _list('/api/posts/recommend', 'post_list', {
@@ -264,7 +279,7 @@ class PostService extends _ApiService {
     'num': limit,
   });
 
-  Future<ApiResponse<ApiPage<Blog>>> _list(
+  Future<ApiResponse<ApiPage<Post>>> _list(
     String path,
     String listKey,
     Map<String, Object?> query,
@@ -272,7 +287,7 @@ class PostService extends _ApiService {
     method: 'GET',
     path: path,
     listKey: listKey,
-    model: Blog.new,
+    model: Post.new,
     query: query,
   );
 }

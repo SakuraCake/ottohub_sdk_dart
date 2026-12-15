@@ -89,12 +89,13 @@ class AuthService extends _ApiService {
   );
 
   /// Updates profile fields.
-  Future<ApiResponse<Profile>> updateProfile(JsonObject fields) => object(
-    method: 'PATCH',
-    path: '/api/profile',
-    model: Profile.new,
-    body: tokenBody(fields),
-  );
+  Future<ApiResponse<Profile>> updateProfile(ProfileUpdateRequest request) =>
+      object(
+        method: 'PATCH',
+        path: '/api/profile',
+        model: Profile.new,
+        body: tokenBody(request.toJson()),
+      );
 
   /// Reads the caller's audit/reviewer status.
   Future<ApiResponse<ApiObject>> getAuditStatus() => object(
