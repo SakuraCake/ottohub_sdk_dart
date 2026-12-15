@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:ottohub_dart_api/ottohub_dart_api.dart';
+import 'package:ottohub_sdk_dart/ottohub_sdk_dart.dart';
 import 'package:test/test.dart';
 
 OttohubOptions optionsFor(

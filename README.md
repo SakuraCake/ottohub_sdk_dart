@@ -1,17 +1,17 @@
-# ottohub_dart_api
+# ottohub_sdk_dart
 
 Cross-platform Dart SDK for the OTTOhub website API and confirmed official Android API routes. It supports Dart VM, Flutter mobile and desktop, and Flutter Web. The API is observed from client applications and can change independently of this package.
 
 ## Install
 
-Add `ottohub_dart_api` to the application's dependencies. The package uses `package:http` for HTTP, `web_socket_channel` for chat sockets, and generated JSON mappings for typed models.
+Add `ottohub_sdk_dart: ^1.0.0` to the application's dependencies. The package uses `package:http` for HTTP, `web_socket_channel` for chat sockets, and generated JSON mappings for typed models.
 
 ## Initialize
 
 Timeout and retry behavior must be explicitly configured. The default retry policy sends each request once.
 
 ```dart
-import 'package:ottohub_dart_api/ottohub_dart_api.dart';
+import 'package:ottohub_sdk_dart/ottohub_sdk_dart.dart';
 
 final client = OttohubClient(
   options: OttohubOptions(

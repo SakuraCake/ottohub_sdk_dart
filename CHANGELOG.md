@@ -1,5 +1,6 @@
-## Unreleased
+## 1.0.0
 
+* Publish the package as `ottohub_sdk_dart` with a stable 1.0.0 API.
 * Add first-class Markdown source and cross-platform HTML conversion for API text fields.
 * Expand generated response models for mobile posts, profile data, media files, channel records, and download metadata.
 * Add typed profile, channel-section, and media update request models.

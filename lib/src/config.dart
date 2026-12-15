@@ -79,7 +79,7 @@ class OttohubOptions {
     OttohubHttpTransport? httpTransport,
     WebSocketConnector? webSocketConnector,
     this.jsonParsingMode = JsonParsingMode.lenient,
-    this.userAgent = 'ottohub_dart_api/0.0.1',
+    this.userAgent = 'ottohub_sdk_dart/1.0.0',
   }) : apiBaseUri = apiBaseUri ?? Uri.https('api.ottohub.cn', ''),
        chatBaseUri = chatBaseUri ?? Uri.https('api-chat.ottohub.cn', ''),
        downloadBaseUri =
