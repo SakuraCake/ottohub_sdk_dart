@@ -187,6 +187,46 @@ class ApiObject {
   };
 }
 
+/// An API object that validates observed response fields in strict mode.
+class _ObservedApiObject extends ApiObject {
+  _ObservedApiObject(
+    JsonObject json, {
+    required JsonParsingMode parsingMode,
+    Set<String> strings = const {},
+    Set<String> integers = const {},
+    Set<String> booleans = const {},
+    Set<String> objects = const {},
+    Set<String> lists = const {},
+  }) : super(json, parsingMode: parsingMode) {
+    if (parsingMode != JsonParsingMode.strict) return;
+    for (final key in strings) {
+      if (json[key] != null && json[key] is! String) {
+        throw FormatException('Expected "$key" to be a string.');
+      }
+    }
+    for (final key in integers) {
+      if (json[key] != null && json[key] is! int) {
+        throw FormatException('Expected "$key" to be an integer.');
+      }
+    }
+    for (final key in booleans) {
+      if (json[key] != null && json[key] is! bool) {
+        throw FormatException('Expected "$key" to be a boolean.');
+      }
+    }
+    for (final key in objects) {
+      if (json[key] != null && json[key] is! Map) {
+        throw FormatException('Expected "$key" to be an object.');
+      }
+    }
+    for (final key in lists) {
+      if (json[key] != null && json[key] is! List) {
+        throw FormatException('Expected "$key" to be a list.');
+      }
+    }
+  }
+}
+
 /// Generic model for video records.
 class Video extends ApiObject {
   /// Creates a video model.
@@ -268,9 +308,413 @@ class User extends ApiObject {
   String? get username => _fields.username;
   MarkdownText? get markdownUsername => markdown('username');
   String? get avatarUrl => _fields.avatarUrl;
+  String? get intro => string('intro');
+  String? get lastMessage => string('last_message');
+  MarkdownText? get markdownLastMessage => markdown('last_message');
+  String? get lastTime => string('last_time');
+  int? get newMessageCount => integer('new_message_num');
 
   @override
   JsonObject toJson() => mergeJson(_fields.toJson());
+}
+
+/// A private-conversation inbox notification.
+class CommentReplyNotification extends _ObservedApiObject {
+  CommentReplyNotification(
+    super.json, {
+    super.parsingMode = JsonParsingMode.lenient,
+  }) : super(
+         strings: const {
+           'sender_username',
+           'sender_avatar_url',
+           'content_title',
+           'content',
+         },
+         integers: const {
+           'rid',
+           'sender_uid',
+           'time',
+           'content_type',
+           'content_id',
+           'source_comment_id',
+           'kind',
+           'is_read',
+         },
+       );
+
+  String? get id => string('rid');
+  String? get senderId => string('sender_uid');
+  String? get senderName => string('sender_username');
+  String? get senderAvatarUrl => string('sender_avatar_url');
+  num? get time => number('time');
+  bool? get isRead => boolean('is_read');
+  int? get contentType => integer('content_type');
+  String? get contentId => string('content_id');
+  String? get contentTitle => string('content_title');
+  String? get sourceCommentId => string('source_comment_id');
+  MarkdownText? get markdownBody => markdown('content');
+  int? get replyKind => integer('kind');
+}
+
+/// An @mention inbox notification.
+class MentionNotification extends _ObservedApiObject {
+  MentionNotification(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {
+          'sender_username',
+          'sender_avatar_url',
+          'content_title',
+          'excerpt',
+          'content',
+        },
+        integers: const {
+          'mid',
+          'sender_uid',
+          'time',
+          'content_type',
+          'content_id',
+          'source_comment_id',
+          'context_type',
+          'is_read',
+        },
+      );
+
+  String? get id => string('mid');
+  String? get senderId => string('sender_uid');
+  String? get senderName => string('sender_username');
+  String? get senderAvatarUrl => string('sender_avatar_url');
+  num? get time => number('time');
+  bool? get isRead => boolean('is_read');
+  int? get contentType => integer('content_type');
+  String? get contentId => string('content_id');
+  String? get contentTitle => string('content_title');
+  String? get sourceCommentId => string('source_comment_id');
+  MarkdownText? get markdownBody => markdown('excerpt') ?? markdown('content');
+  int? get contextType => integer('context_type');
+}
+
+/// A message returned by the OTTOchat room-history endpoint.
+class ChatMessage extends _ObservedApiObject {
+  ChatMessage(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {'room', 'username', 'content', 'created_at'},
+        integers: const {'id', 'uid'},
+        objects: const {'reply'},
+      );
+
+  String? get id => string('id');
+  String? get room => string('room');
+  String? get userId => string('uid');
+  String? get username => string('username');
+  MarkdownText? get markdownContent => markdown('content');
+  String? get createdAt => string('created_at');
+  JsonObject? get reply => object('reply');
+}
+
+/// A user's OTTOchat block-list entry.
+class ChatBlock extends _ObservedApiObject {
+  ChatBlock(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(strings: const {'username', 'created_at'}, integers: const {'uid'});
+
+  String? get userId => string('uid');
+  String? get username => string('username');
+  String? get createdAt => string('created_at');
+}
+
+/// A video record returned in a collection.
+class CollectionVideo extends _ObservedApiObject {
+  CollectionVideo(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {'username', 'avatar_url', 'title', 'cover_url', 'time'},
+        integers: const {
+          'vid',
+          'uid',
+          'collection_sort_order',
+          'like_count',
+          'favorite_count',
+          'view_count',
+        },
+      );
+
+  String? get id => string('vid');
+  String? get userId => string('uid');
+  String? get username => string('username');
+  String? get avatarUrl => string('avatar_url');
+  String? get title => string('title');
+  MarkdownText? get markdownTitle => markdown('title');
+  String? get coverUrl => string('cover_url');
+  String? get time => string('time');
+  int? get collectionSortOrder => integer('collection_sort_order');
+  int? get likeCount => integer('like_count');
+  int? get favoriteCount => integer('favorite_count');
+  int? get viewCount => integer('view_count');
+}
+
+/// A blog record returned in a collection.
+class CollectionBlog extends _ObservedApiObject {
+  CollectionBlog(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {'username', 'avatar_url', 'title', 'content', 'time'},
+        integers: const {
+          'bid',
+          'uid',
+          'collection_sort_order',
+          'attached_vid',
+          'blog_type',
+          'forward_bid',
+          'like_count',
+          'favorite_count',
+          'comment_count',
+          'view_count',
+        },
+        lists: const {'thumbnails'},
+      );
+
+  String? get id => string('bid');
+  String? get userId => string('uid');
+  String? get username => string('username');
+  String? get avatarUrl => string('avatar_url');
+  String? get title => string('title');
+  MarkdownText? get markdownTitle => markdown('title');
+  String? get content => string('content');
+  MarkdownText? get markdownContent => markdown('content');
+  String? get time => string('time');
+  int? get collectionSortOrder => integer('collection_sort_order');
+  int? get attachedVideoId => integer('attached_vid');
+  int? get blogType => integer('blog_type');
+  int? get forwardedBlogId => integer('forward_bid');
+  List<String> get thumbnails =>
+      (list('thumbnails') ?? const []).whereType<String>().toList();
+  int? get likeCount => integer('like_count');
+  int? get favoriteCount => integer('favorite_count');
+  int? get commentCount => integer('comment_count');
+  int? get viewCount => integer('view_count');
+}
+
+/// The collection assigned to a video or blog and its associated records.
+class CollectionDetail extends ApiObject {
+  CollectionDetail(
+    super.json, {
+    required this.type,
+    super.parsingMode = JsonParsingMode.lenient,
+  });
+
+  final String type;
+
+  String? get collection => string('collection');
+
+  List<ApiObject> get items {
+    final key = type == 'videos' ? 'video_list' : 'blog_list';
+    return (list(key) ?? const [])
+        .whereType<Map>()
+        .map((item) {
+          final itemJson = asJsonObject(item);
+          return type == 'videos'
+              ? CollectionVideo(itemJson, parsingMode: parsingMode)
+              : CollectionBlog(itemJson, parsingMode: parsingMode);
+        })
+        .toList(growable: false);
+  }
+
+  List<CollectionVideo> get videos =>
+      type == 'videos' ? items.cast<CollectionVideo>() : const [];
+
+  List<CollectionBlog> get blogs =>
+      type == 'blogs' ? items.cast<CollectionBlog>() : const [];
+}
+
+/// The pinned room notice returned alongside OTTOchat history.
+class ChatAnnouncement extends _ObservedApiObject {
+  ChatAnnouncement(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {'room', 'content', 'updated_at'},
+        integers: const {'updated_by'},
+        booleans: const {'pinned'},
+      );
+
+  String? get room => string('room');
+  MarkdownText? get markdownContent => markdown('content');
+  bool? get pinned => boolean('pinned');
+  String? get updatedAt => string('updated_at');
+  String? get updatedBy => string('updated_by');
+}
+
+/// A chat history response with its room and pinned notice metadata.
+class ChatRoomHistory extends ApiObject {
+  ChatRoomHistory(
+    JsonObject json, {
+    JsonParsingMode parsingMode = JsonParsingMode.lenient,
+  }) : super(json, parsingMode: parsingMode) {
+    if (parsingMode != JsonParsingMode.strict) return;
+    if (json['room'] is! String) {
+      throw const FormatException('Expected "room" to be a string.');
+    }
+    if (json['message_list'] is! List) {
+      throw const FormatException('Expected "message_list" to be a list.');
+    }
+    if ((json['message_list'] as List).any((item) => item is! Map)) {
+      throw const FormatException(
+        'Expected every room message to be an object.',
+      );
+    }
+    final announcement = json['pinned_announcement'];
+    if (announcement != null && announcement is! Map) {
+      throw const FormatException(
+        'Expected "pinned_announcement" to be an object or null.',
+      );
+    }
+  }
+
+  String? get room => string('room');
+  ChatAnnouncement? get pinnedAnnouncement {
+    final value = object('pinned_announcement');
+    return value == null
+        ? null
+        : ChatAnnouncement(value, parsingMode: parsingMode);
+  }
+
+  List<ChatMessage> get messages => (list('message_list') ?? const [])
+      .whereType<Map>()
+      .map(
+        (message) =>
+            ChatMessage(asJsonObject(message), parsingMode: parsingMode),
+      )
+      .toList(growable: false);
+}
+
+/// A single-file signed upload response.
+class PresignedUpload extends _ObservedApiObject {
+  PresignedUpload(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {'url', 'file_name', 'path'},
+        integers: const {'max_file_size', 'video_index', 'media_index'},
+      );
+
+  String? get url => string('url');
+  String? get fileName => string('file_name');
+  String? get path => string('path');
+  int? get maxFileSize => integer('max_file_size');
+  int? get videoIndex => integer('video_index');
+  int? get mediaIndex => integer('media_index');
+}
+
+/// One signed part in a multipart upload response.
+class PresignedUploadPart extends _ObservedApiObject {
+  PresignedUploadPart(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(strings: const {'url'}, integers: const {'part_number'});
+
+  int? get partNumber => integer('part_number');
+  String? get url => string('url');
+}
+
+/// A multipart signed-upload response.
+class MultipartPresignedUpload extends _ObservedApiObject {
+  MultipartPresignedUpload(
+    super.json, {
+    super.parsingMode = JsonParsingMode.lenient,
+  }) : super(
+         strings: const {'upload_id', 'file_name', 'path'},
+         integers: const {
+           'video_index',
+           'media_index',
+           'max_file_size',
+           'part_count',
+           'min_part_size',
+         },
+         lists: const {'parts'},
+       );
+
+  String? get uploadId => string('upload_id');
+  String? get fileName => string('file_name');
+  String? get path => string('path');
+  int? get videoIndex => integer('video_index');
+  int? get mediaIndex => integer('media_index');
+  int? get maxFileSize => integer('max_file_size');
+  int? get partCount => integer('part_count');
+  int? get minPartSize => integer('min_part_size');
+  List<PresignedUploadPart> get parts {
+    final rawParts = list('parts') ?? const [];
+    if (parsingMode == JsonParsingMode.strict &&
+        rawParts.any((part) => part is! Map)) {
+      throw const FormatException(
+        'Expected every upload part to be an object.',
+      );
+    }
+    return rawParts
+        .whereType<Map>()
+        .map(
+          (part) =>
+              PresignedUploadPart(asJsonObject(part), parsingMode: parsingMode),
+        )
+        .toList(growable: false);
+  }
+}
+
+/// A moderation audit-log item.
+class ModerationLog extends _ObservedApiObject {
+  ModerationLog(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {'audit_type', 'reject_reason', 'created_at'},
+        integers: const {
+          'log_id',
+          'action',
+          'is_decisive',
+          'is_read',
+          'is_unread',
+        },
+        objects: const {'target_detail'},
+      );
+
+  int? get id => integer('log_id');
+  String? get auditType => string('audit_type');
+  int? get action => integer('action');
+  int? get isDecisive => integer('is_decisive');
+  int? get isRead => integer('is_read');
+  int? get isUnread => integer('is_unread');
+  String? get rejectReason => string('reject_reason');
+  String? get targetId => string('target_id');
+  JsonObject? get targetDetail => object('target_detail');
+  String? get createdAt => string('created_at');
+}
+
+/// A moderation queue record with fields shared across supported queue kinds.
+class ModerationQueueItem extends _ObservedApiObject {
+  ModerationQueueItem(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {
+          'username',
+          'title',
+          'content',
+          'intro',
+          'report_reason',
+        },
+        integers: const {
+          'vid',
+          'bid',
+          'sid',
+          'danmaku_id',
+          'vcid',
+          'bcid',
+          'scid',
+          'uid',
+          'has_voted',
+        },
+      );
+
+  String? get id =>
+      string('vid') ??
+      string('bid') ??
+      string('sid') ??
+      string('danmaku_id') ??
+      string('vcid') ??
+      string('bcid') ??
+      string('scid');
+  String? get userId => string('uid');
+  String? get username => string('username');
+  String? get title => string('title');
+  MarkdownText? get markdownContent => markdown('content') ?? markdown('intro');
+  String? get reportReason => string('report_reason');
+  bool? get hasVoted => boolean('has_voted');
 }
 
 /// Login response containing account identity and token fields.

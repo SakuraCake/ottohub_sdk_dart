@@ -18,7 +18,7 @@ class ModerationService extends _ApiService {
     'seiga-comments',
   };
 
-  Future<ApiResponse<ApiPage<ApiObject>>> queue(
+  Future<ApiResponse<ApiPage<ModerationQueueItem>>> queue(
     String kind, {
     int offset = 0,
     int limit = 20,
@@ -29,7 +29,7 @@ class ModerationService extends _ApiService {
       method: 'GET',
       path: '/api/moderation/$kind',
       listKey: _queueKey(kind),
-      model: ApiObject.new,
+      model: ModerationQueueItem.new,
       query: tokenQuery({
         'offset': offset,
         'num': limit,
@@ -103,7 +103,7 @@ class ModerationService extends _ApiService {
     );
   }
 
-  Future<ApiResponse<ApiPage<ApiObject>>> logs({
+  Future<ApiResponse<ApiPage<ModerationLog>>> logs({
     int offset = 0,
     int limit = 20,
     String? auditType,
@@ -113,7 +113,7 @@ class ModerationService extends _ApiService {
     method: 'GET',
     path: '/api/moderation/logs',
     listKey: 'logs',
-    model: ApiObject.new,
+    model: ModerationLog.new,
     query: tokenQuery({
       'offset': offset,
       'num': limit,

@@ -214,9 +214,7 @@ void main() {
           (_) async => http.Response(
             jsonEncode({
               'status': 'success',
-              'collection_list': [
-                {'name': 'Favorites', 'item_count': '3'},
-              ],
+              'collection_list': ['Favorites'],
             }),
             200,
           ),
@@ -229,11 +227,208 @@ void main() {
         );
 
         expect(response.data.items, hasLength(1));
-        expect(response.data.items.single['name'], 'Favorites');
+        expect(response.data.items.single, 'Favorites');
         expect(response.raw['collection_list'], isA<List>());
         client.close();
       },
     );
+
+    test(
+      'parses observed conversation and notification response keys',
+      () async {
+        final httpClient = MockClient((request) async {
+          if (request.url.path.endsWith('/api/im/conversations')) {
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'data': {
+                  'user_list': [
+                    {
+                      'uid': 42,
+                      'username': 'otto',
+                      'last_message': '**hello**',
+                      'new_message_num': 2,
+                    },
+                  ],
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'status': 'success',
+              'data': {
+                'list': [
+                  {
+                    'rid': 7,
+                    'sender_uid': 42,
+                    'sender_username': 'otto',
+                    'is_read': 0,
+                    'content': '**reply**',
+                  },
+                ],
+                'total': 9,
+              },
+            }),
+            200,
+          );
+        });
+        final client = OttohubClient(
+          options: optionsFor(httpClient),
+          token: 'token',
+        );
+
+        final conversations = await client.messages.conversations();
+        final replies = await client.messages.commentReplies();
+
+        expect(conversations.data.items.single.newMessageCount, 2);
+        expect(conversations.data.items.single.lastMessage, '**hello**');
+        expect(replies.data.totalCount, 9);
+        expect(replies.data.items.single.id, '7');
+        expect(replies.data.items.single.markdownBody?.source, '**reply**');
+        client.close();
+      },
+    );
+
+    test(
+      'parses observed chat history and multipart presigned responses',
+      () async {
+        final httpClient = MockClient((request) async {
+          if (request.url.path.endsWith('/api/rooms/main/messages')) {
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'data': {
+                  'room': 'main',
+                  'message_list': [
+                    {
+                      'id': 8,
+                      'room': 'main',
+                      'uid': 42,
+                      'username': 'otto',
+                      'content': '**hello**',
+                      'created_at': '2026-12-15 12:00:00',
+                      'reply': null,
+                    },
+                  ],
+                  'pinned_announcement': {
+                    'room': 'main',
+                    'content': 'Welcome',
+                    'pinned': true,
+                    'updated_by': 1,
+                  },
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'status': 'success',
+              'data': {
+                'upload_id': 'upload-id',
+                'file_name': 'video.mp4',
+                'path': 'videos/video.mp4',
+                'video_index': 1,
+                'max_file_size': 1000,
+                'part_count': 2,
+                'min_part_size': 5,
+                'parts': [
+                  {'part_number': 1, 'url': 'https://storage.test/one'},
+                  {'part_number': 2, 'url': 'https://storage.test/two'},
+                ],
+              },
+            }),
+            200,
+          );
+        });
+        final client = OttohubClient(
+          options: optionsFor(httpClient),
+          chatToken: 'chat-token',
+        );
+
+        final history = await client.chat.roomHistory('main');
+        final page = await client.chat.roomMessages('main');
+        final upload = await client.uploads.requestMultipartVideoUpload(
+          extension: 'mp4',
+          partCount: 2,
+        );
+
+        expect(history.data.messages.single.id, '8');
+        expect(
+          history.data.messages.single.markdownContent?.source,
+          '**hello**',
+        );
+        expect(history.data.pinnedAnnouncement?.pinned, isTrue);
+        expect(page.data.items.single.id, '8');
+        expect(upload.data.parts.map((part) => part.partNumber), [1, 2]);
+        expect(upload.data.minPartSize, 5);
+        client.close();
+      },
+    );
+
+    test('maps observed moderation log and collection-video models', () async {
+      final httpClient = MockClient((request) async {
+        if (request.url.path.endsWith('/api/moderation/logs')) {
+          return http.Response(
+            jsonEncode({
+              'status': 'success',
+              'data': {
+                'logs': [
+                  {
+                    'log_id': 3,
+                    'audit_type': 'video',
+                    'action': 2,
+                    'is_read': 0,
+                    'target_id': null,
+                    'target_detail': {'type': 'video', 'uid': 42},
+                  },
+                ],
+                'role': 'owner',
+                'is_audit': 0,
+                'is_admin': 0,
+                'offset': 0,
+                'num': 1,
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'video_list': [
+              {
+                'vid': 5,
+                'uid': 42,
+                'title': 'Video',
+                'collection_sort_order': 1,
+                'view_count': 10,
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      final client = OttohubClient(
+        options: optionsFor(httpClient),
+        token: 'token',
+      );
+
+      final logs = await client.moderation.logs(limit: 1);
+      final videos = await client.collections.items(
+        type: 'videos',
+        userId: '42',
+        collection: 'Favorites',
+      );
+
+      expect(logs.data.items.single.auditType, 'video');
+      expect(logs.data.items.single.targetDetail?['uid'], 42);
+      expect(videos.data.items.single, isA<CollectionVideo>());
+      expect((videos.data.items.single as CollectionVideo).viewCount, 10);
+      client.close();
+    });
 
     test('strict mode rejects a missing paged response list', () async {
       final httpClient = MockClient(

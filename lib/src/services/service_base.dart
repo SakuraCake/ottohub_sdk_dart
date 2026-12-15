@@ -35,6 +35,7 @@ class _ApiService {
     required String path,
     required String listKey,
     required _ModelDecoder<T> model,
+    String? totalKey,
     ApiHost host = ApiHost.main,
     Map<String, Object?>? query,
     Map<String, String> headers = const {},
@@ -86,7 +87,8 @@ class _ApiService {
           ? asJsonObject(pagination)['total']
           : null;
       final totalCount =
-          readApiInt(data['total_count']) ?? readApiInt(paginationTotal);
+          readApiInt(data[totalKey ?? 'total_count']) ??
+          readApiInt(paginationTotal);
       final hasMoreValue =
           data['has_more'] ??
           (pagination is Map ? asJsonObject(pagination)['has_more'] : null);
@@ -103,9 +105,9 @@ class _ApiService {
         throw FormatException('Expected a boolean has_more value in $path.');
       }
       if (parsingMode == JsonParsingMode.strict &&
-          ((data.containsKey('total_count') &&
-                  data['total_count'] != null &&
-                  readApiInt(data['total_count']) == null) ||
+          ((data.containsKey(totalKey ?? 'total_count') &&
+                  data[totalKey ?? 'total_count'] != null &&
+                  readApiInt(data[totalKey ?? 'total_count']) == null) ||
               (pagination is Map &&
                   asJsonObject(pagination).containsKey('total') &&
                   paginationTotal != null &&

@@ -4,6 +4,23 @@ part of '../client.dart';
 class ChatService extends _ApiService {
   ChatService(super.client);
 
+  /// Loads room history together with room and pinned-announcement metadata.
+  Future<ApiResponse<ChatRoomHistory>> roomHistory(
+    String room, {
+    int limit = 50,
+    String? beforeId,
+  }) => call(
+    method: 'GET',
+    path: '/api/rooms/${Uri.encodeComponent(room)}/messages',
+    host: ApiHost.chat,
+    query: {'limit': limit, 'before_id': beforeId},
+    headers: _authHeaders,
+    decode: (value) => ChatRoomHistory(
+      asJsonObject(value),
+      parsingMode: client.options.jsonParsingMode,
+    ),
+  );
+
   Future<ApiResponse<ApiObject>> exchangeToken({String? mainToken}) =>
       object(
         method: 'POST',
@@ -37,41 +54,40 @@ class ChatService extends _ApiService {
         return response;
       });
 
-  Future<ApiResponse<ApiPage<ApiObject>>> roomMessages(
+  Future<ApiResponse<ApiPage<ChatMessage>>> roomMessages(
     String room, {
     int limit = 50,
     String? beforeId,
   }) => _chatPage(
     '/api/rooms/${Uri.encodeComponent(room)}/messages',
     query: {'limit': limit, 'before_id': beforeId},
-    listKey: 'messages',
+    listKey: 'message_list',
+    model: ChatMessage.new,
   );
 
   /// Creates a cursor pager for room history. The API sends the previous
   /// message id as [before_id], so [cursorFromPage] should return the oldest
   /// message id from each decoded page when the server does not return an
   /// explicit `next_cursor` field.
-  ApiCursorPager<ApiObject, String> roomMessagesPager(
+  ApiCursorPager<ChatMessage, String> roomMessagesPager(
     String room, {
-    required String? Function(ApiPage<ApiObject> page) cursorFromPage,
+    required String? Function(ApiPage<ChatMessage> page) cursorFromPage,
     int pageSize = 50,
     String? initialCursor,
     int preloadThreshold = 0,
     void Function()? onChanged,
-    ApiItemKey<ApiObject>? itemKey,
-  }) => ApiCursorPager<ApiObject, String>(
+    ApiItemKey<ChatMessage>? itemKey,
+  }) => ApiCursorPager<ChatMessage, String>(
     pageSize: pageSize,
     initialCursor: initialCursor,
     preloadThreshold: preloadThreshold,
     onChanged: onChanged,
-    itemKey:
-        itemKey ??
-        (message) => message.string('message_id') ?? message.string('id'),
+    itemKey: itemKey ?? (message) => message.id,
     loader: ({required cursor, required limit}) async {
       final page = await roomMessages(room, limit: limit, beforeId: cursor);
       final data = page.data;
       final nextCursor = data.nextCursor?.toString() ?? cursorFromPage(data);
-      return ApiCursorPage<ApiObject, String>(
+      return ApiCursorPage<ChatMessage, String>(
         items: data.items,
         hasMore: data.hasMore ?? nextCursor != null,
         nextCursor: nextCursor,
@@ -93,8 +109,8 @@ class ChatService extends _ApiService {
     headers: _authHeaders,
   );
 
-  Future<ApiResponse<ApiPage<ApiObject>>> blocks() =>
-      _chatPage('/api/blocks', listKey: 'blocks');
+  Future<ApiResponse<ApiPage<ChatBlock>>> blocks() =>
+      _chatPage('/api/blocks', listKey: 'block_list', model: ChatBlock.new);
 
   Future<ApiResponse<ApiObject>> addBlock(String userId) =>
       _chatObject('POST', '/api/blocks', body: {'uid': userId});
@@ -108,8 +124,11 @@ class ChatService extends _ApiService {
   Future<ApiResponse<ApiObject>> adminDeleteMessage(String id) =>
       _chatObject('DELETE', '/api/admin/messages/${Uri.encodeComponent(id)}');
 
-  Future<ApiResponse<ApiPage<ApiObject>>> sensitiveWords() =>
-      _chatPage('/api/admin/sensitive-words', listKey: 'sensitive_words');
+  Future<ApiResponse<ApiPage<ApiObject>>> sensitiveWords() => _chatPage(
+    '/api/admin/sensitive-words',
+    listKey: 'sensitive_words',
+    model: ApiObject.new,
+  );
 
   Future<ApiResponse<ApiObject>> addSensitiveWord(JsonObject fields) =>
       _chatObject('POST', '/api/admin/sensitive-words', body: fields);
@@ -120,7 +139,7 @@ class ChatService extends _ApiService {
   );
 
   Future<ApiResponse<ApiPage<ApiObject>>> mutes() =>
-      _chatPage('/api/admin/mutes', listKey: 'mutes');
+      _chatPage('/api/admin/mutes', listKey: 'mutes', model: ApiObject.new);
 
   Future<ApiResponse<ApiObject>> addMute(JsonObject fields) =>
       _chatObject('POST', '/api/admin/mutes', body: fields);
@@ -161,16 +180,17 @@ class ChatService extends _ApiService {
     if (client.chatToken != null) 'Authorization': 'Bearer ${client.chatToken}',
   };
 
-  Future<ApiResponse<ApiPage<ApiObject>>> _chatPage(
+  Future<ApiResponse<ApiPage<T>>> _chatPage<T extends ApiObject>(
     String path, {
     Map<String, Object?>? query,
     required String listKey,
+    required _ModelDecoder<T> model,
   }) => page(
     method: 'GET',
     path: path,
     host: ApiHost.chat,
     listKey: listKey,
-    model: ApiObject.new,
+    model: model,
     query: query,
     headers: _authHeaders,
   );

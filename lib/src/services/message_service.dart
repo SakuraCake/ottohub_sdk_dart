@@ -4,14 +4,14 @@ part of '../client.dart';
 class MessageService extends _ApiService {
   MessageService(super.client);
 
-  Future<ApiResponse<ApiPage<ApiObject>>> conversations({
+  Future<ApiResponse<ApiPage<User>>> conversations({
     int offset = 0,
     int limit = 20,
   }) => page(
     method: 'GET',
     path: '/api/im/conversations',
-    listKey: 'conversations',
-    model: ApiObject.new,
+    listKey: 'user_list',
+    model: User.new,
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
@@ -70,10 +70,17 @@ class MessageService extends _ApiService {
     body: tokenBody(),
   );
 
-  Future<ApiResponse<ApiPage<ApiObject>>> commentReplies({
+  Future<ApiResponse<ApiPage<CommentReplyNotification>>> commentReplies({
     int offset = 0,
     int limit = 20,
-  }) => _notificationList('comment-replies', offset, limit);
+  }) => page(
+    method: 'GET',
+    path: '/api/im/comment-replies',
+    listKey: 'list',
+    totalKey: 'total',
+    model: CommentReplyNotification.new,
+    query: tokenQuery({'offset': offset, 'num': limit}),
+  );
 
   Future<ApiResponse<ApiObject>> commentRepliesUnreadCount() =>
       _notificationUnread('comment-replies');
@@ -84,10 +91,17 @@ class MessageService extends _ApiService {
   Future<ApiResponse<ApiObject>> markAllCommentRepliesRead() =>
       _markAllNotificationsRead('comment-replies');
 
-  Future<ApiResponse<ApiPage<ApiObject>>> mentions({
+  Future<ApiResponse<ApiPage<MentionNotification>>> mentions({
     int offset = 0,
     int limit = 20,
-  }) => _notificationList('mentions', offset, limit);
+  }) => page(
+    method: 'GET',
+    path: '/api/im/mentions',
+    listKey: 'list',
+    totalKey: 'total',
+    model: MentionNotification.new,
+    query: tokenQuery({'offset': offset, 'num': limit}),
+  );
 
   Future<ApiResponse<ApiObject>> mentionsUnreadCount() =>
       _notificationUnread('mentions');
@@ -97,18 +111,6 @@ class MessageService extends _ApiService {
 
   Future<ApiResponse<ApiObject>> markAllMentionsRead() =>
       _markAllNotificationsRead('mentions');
-
-  Future<ApiResponse<ApiPage<ApiObject>>> _notificationList(
-    String kind,
-    int offset,
-    int limit,
-  ) => page(
-    method: 'GET',
-    path: '/api/im/$kind',
-    listKey: kind == 'mentions' ? 'mentions' : 'replies',
-    model: ApiObject.new,
-    query: tokenQuery({'offset': offset, 'num': limit}),
-  );
 
   Future<ApiResponse<ApiObject>> _notificationUnread(String kind) => object(
     method: 'GET',

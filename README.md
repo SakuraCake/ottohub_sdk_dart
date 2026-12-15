@@ -101,6 +101,8 @@ An adapter implements `send(http.BaseRequest)` by forwarding the request body, h
 
 `client.uploads` exposes presigned URL requests, multipart completion, media submission, and `putPresigned`/`putPresignedBytes` for streaming or in-memory transfers. The storage URL and required headers come from the API response. The SDK does not infer signing fields or log the signed URL.
 
+Single-part requests return `PresignedUpload`, and multipart requests return `MultipartPresignedUpload` with typed part numbers and URLs. Collection names are exposed as `ApiPage<String>`. Use `videoItems()` or `blogItems()` to get typed collection records. `client.messages.conversations()`, `commentReplies()`, and `mentions()` decode their observed response list keys and pagination totals. `client.chat.roomHistory()` includes both typed messages and pinned-announcement metadata.
+
 Use `client.chat.exchangeToken()` to exchange the main-site token, then call REST methods or `client.chat.connect(room)`. Chat HTTP uses the chat token as a Bearer token. The returned `OttohubChatConnection` exposes incoming frames, JSON sending, and close operations.
 
 ## Validation

@@ -4,62 +4,63 @@ part of '../client.dart';
 class UploadService extends _ApiService {
   UploadService(super.client);
 
-  Future<ApiResponse<ApiObject>> requestVideoUpload({
+  Future<ApiResponse<PresignedUpload>> requestVideoUpload({
     required String extension,
   }) => object(
     method: 'GET',
     path: '/api/video/video-presigned',
-    model: ApiObject.new,
+    model: PresignedUpload.new,
     query: tokenQuery({'extension': extension}),
   );
 
-  Future<ApiResponse<ApiObject>> requestMultipartVideoUpload({
+  Future<ApiResponse<MultipartPresignedUpload>> requestMultipartVideoUpload({
     required String extension,
     required int partCount,
   }) => object(
     method: 'GET',
     path: '/api/video/video-presigned-multipart',
-    model: ApiObject.new,
+    model: MultipartPresignedUpload.new,
     query: tokenQuery({'extension': extension, 'part_count': partCount}),
   );
 
-  Future<ApiResponse<ApiObject>> requestVideoCoverUpload({
+  Future<ApiResponse<PresignedUpload>> requestVideoCoverUpload({
     required String extension,
   }) => object(
     method: 'GET',
     path: '/api/video/cover-presigned',
-    model: ApiObject.new,
+    model: PresignedUpload.new,
     query: tokenQuery({'extension': extension}),
   );
 
-  Future<ApiResponse<ApiObject>> requestVideoUpdateCoverUpload({
+  Future<ApiResponse<PresignedUpload>> requestVideoUpdateCoverUpload({
     required String videoId,
     required String extension,
   }) => object(
     method: 'GET',
     path: '/api/video/update-cover-presigned',
-    model: ApiObject.new,
+    model: PresignedUpload.new,
     query: tokenQuery({'vid': videoId, 'extension': extension}),
   );
 
-  Future<ApiResponse<ApiObject>> requestVideoReplacementUpload({
+  Future<ApiResponse<PresignedUpload>> requestVideoReplacementUpload({
     required String videoId,
     required String extension,
   }) => object(
     method: 'GET',
     path: '/api/video/update-video-presigned',
-    model: ApiObject.new,
+    model: PresignedUpload.new,
     query: tokenQuery({'vid': videoId, 'extension': extension}),
   );
 
-  Future<ApiResponse<ApiObject>> requestMultipartVideoReplacementUpload({
+  Future<ApiResponse<MultipartPresignedUpload>>
+  requestMultipartVideoReplacementUpload({
     required String videoId,
     required String extension,
     required int partCount,
   }) => object(
     method: 'GET',
     path: '/api/video/update-video-presigned-multipart',
-    model: ApiObject.new,
+    model: MultipartPresignedUpload.new,
     query: tokenQuery({
       'vid': videoId,
       'extension': extension,
@@ -67,52 +68,53 @@ class UploadService extends _ApiService {
     }),
   );
 
-  Future<ApiResponse<ApiObject>> requestMediaUpload({
+  Future<ApiResponse<PresignedUpload>> requestMediaUpload({
     required String extension,
   }) => object(
     method: 'GET',
     path: '/api/media/presigned',
-    model: ApiObject.new,
+    model: PresignedUpload.new,
     query: tokenQuery({'extension': extension}),
   );
 
-  Future<ApiResponse<ApiObject>> requestMultipartMediaUpload({
+  Future<ApiResponse<MultipartPresignedUpload>> requestMultipartMediaUpload({
     required String extension,
     required int partCount,
   }) => object(
     method: 'GET',
     path: '/api/media/presigned_multipart',
-    model: ApiObject.new,
+    model: MultipartPresignedUpload.new,
     query: tokenQuery({'extension': extension, 'part_count': partCount}),
   );
 
-  Future<ApiResponse<ApiObject>> requestMediaCoverUpload({
+  Future<ApiResponse<PresignedUpload>> requestMediaCoverUpload({
     required String extension,
   }) => object(
     method: 'GET',
     path: '/api/media/cover-presigned',
-    model: ApiObject.new,
+    model: PresignedUpload.new,
     query: tokenQuery({'extension': extension}),
   );
 
-  Future<ApiResponse<ApiObject>> requestMediaReplacementUpload({
+  Future<ApiResponse<PresignedUpload>> requestMediaReplacementUpload({
     required String mediaId,
     required String extension,
   }) => object(
     method: 'GET',
     path: '/api/media/replace-presigned',
-    model: ApiObject.new,
+    model: PresignedUpload.new,
     query: tokenQuery({'media_id': mediaId, 'extension': extension}),
   );
 
-  Future<ApiResponse<ApiObject>> requestMultipartMediaReplacementUpload({
+  Future<ApiResponse<MultipartPresignedUpload>>
+  requestMultipartMediaReplacementUpload({
     required String mediaId,
     required String extension,
     required int partCount,
   }) => object(
     method: 'GET',
     path: '/api/media/replace-presigned-multipart',
-    model: ApiObject.new,
+    model: MultipartPresignedUpload.new,
     query: tokenQuery({
       'media_id': mediaId,
       'extension': extension,
@@ -120,13 +122,13 @@ class UploadService extends _ApiService {
     }),
   );
 
-  Future<ApiResponse<ApiObject>> requestMediaUpdateCoverUpload({
+  Future<ApiResponse<PresignedUpload>> requestMediaUpdateCoverUpload({
     required String mediaId,
     required String extension,
   }) => object(
     method: 'GET',
     path: '/api/media/update-cover-presigned',
-    model: ApiObject.new,
+    model: PresignedUpload.new,
     query: tokenQuery({'media_id': mediaId, 'extension': extension}),
   );
 

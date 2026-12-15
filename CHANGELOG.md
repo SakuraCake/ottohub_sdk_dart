@@ -9,6 +9,9 @@
 * Add configurable strict and lenient validation for paged response JSON shapes.
 * Add `ApiPager` for accumulated offset-based pagination, refresh, and infinite loading.
 * Cover confirmed top-level collection responses without a `data` envelope.
+* Decode collection names as strings and expose typed video and blog collection items.
+* Match conversation, notification, chat-history, block-list, presigned-upload, and moderation-log response keys and fields.
+* Add typed chat history metadata, notification entries, multipart upload parts, and moderation responses.
 * Replace the starter license placeholder with the MIT License.
 
 ## 0.0.1

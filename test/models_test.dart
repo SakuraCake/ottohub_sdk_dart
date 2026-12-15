@@ -149,6 +149,14 @@ void main() {
         () => Seiga({'sid': '42'}, parsingMode: JsonParsingMode.strict),
         throwsA(isA<FormatException>()),
       );
+      expect(
+        () => ChatMessage({'id': '42'}, parsingMode: JsonParsingMode.strict),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => PresignedUpload({'url': 42}, parsingMode: JsonParsingMode.strict),
+        throwsA(isA<FormatException>()),
+      );
     });
 
     test('lenient parsing converts known numeric strings', () {
