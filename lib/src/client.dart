@@ -24,6 +24,7 @@ part 'services/message_service.dart';
 part 'services/chat_service.dart';
 part 'services/system_service.dart';
 part 'services/collection_service.dart';
+part 'services/live_service.dart';
 
 /// Cross-platform client for OTTOhub REST and chat APIs.
 class OttohubClient {
@@ -46,6 +47,7 @@ class OttohubClient {
     chat = ChatService(this);
     system = SystemService(this);
     collections = CollectionService(this);
+    live = LiveService(this);
   }
 
   /// Client configuration.
@@ -102,11 +104,17 @@ class OttohubClient {
   /// User collections for videos and blogs.
   late final CollectionService collections;
 
+  /// OTTOhub live-site APIs.
+  late final LiveService live;
+
   /// Main-site token held in memory only.
   String? token;
 
   /// Chat token held in memory only.
   String? chatToken;
+
+  /// OTTOhub live-site token held in memory only.
+  String? liveToken;
 
   /// Releases owned HTTP resources.
   void close() {
@@ -130,6 +138,7 @@ class OttohubClient {
       ApiHost.main => options.apiBaseUri,
       ApiHost.chat => options.chatBaseUri,
       ApiHost.download => options.downloadBaseUri,
+      ApiHost.live => options.liveBaseUri,
     };
     final uri = _buildUri(base, path, query);
     return _engine.request<T>(
@@ -173,7 +182,7 @@ class OttohubClient {
 }
 
 /// Identifies one of the OTTOhub HTTP API services.
-enum ApiHost { main, chat, download }
+enum ApiHost { main, chat, download, live }
 
 /// Generic request API for uncovered or newly added routes.
 class RawApi {

@@ -29,6 +29,20 @@
 - token 可能因接口而放在 URL 查询串或 body。请求 URI 和日志都可能因此暴露凭据，第三方客户端应避免记录完整 URL。
 - 前端会识别 HTTP 400、401、403、404、405、408、429、500、502、503、504、524，并处理 `too_many_request`。限流阈值和各接口的严格类型约束没有公开文档。
 
+## otoo.live 直播站扩展
+
+调查日期：2026-12-15（Asia/Shanghai）。该站 API 使用独立的 `https://otoo.live` 主机，与 `api.ottohub.cn` 的 token 分开管理。
+
+| 方法 | 路径 | 已确认的请求与响应 |
+| --- | --- | --- |
+| POST | `/api/auth/login` | JSON `uid_email`, `pw`。本次登录验证返回 HTTP 200，响应顶层含 `status`, `session_token`, `user` |
+| GET | `/api/auth/me` | 携带 `Authorization: Bearer <session_token>` 返回 HTTP 200。顶层含 `status`, `user`, `room`, `live_state` 及用户偏好字段 |
+| GET | `/api/live/list` | 匿名返回 HTTP 200，顶层含 `status`, `list`。列表项含房间、主播、直播状态、播放流与标签字段，本次返回 25 项且没有分页元数据 |
+| GET | `/api/live/play-lines` | 匿名返回 HTTP 200，顶层含 `status`, `lines`，线路项含 `name`, `base` |
+| GET | `/api/site/settings` | 匿名返回 HTTP 200，顶层含 `status`, `settings`。设置包括公告、站点信息、直播申请开关与相关链接 |
+
+登录只验证了认证请求和 `/api/auth/me`。工作室写操作、申请审核与管理员接口没有通过此账号验证。SDK 将其余路由保留给 `client.raw.request(host: ApiHost.live, ...)`，不据此推断权限或请求字段。
+
 ## 主站接口目录
 
 下表列出部署版网页代码中观察到的接口家族。`GET`/`POST` 等方法按调用代码记录。标注“常见”的字段来自具体调用点，不能据此推断服务端拒绝其他字段。

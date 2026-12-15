@@ -113,6 +113,106 @@ void main() {
       client.close();
     });
 
+    test(
+      'supports the separate live-site login and Bearer auth flow',
+      () async {
+        final requests = <http.Request>[];
+        final httpClient = MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/auth/login') {
+            expect(request.url.host, 'otoo.live');
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'session_token': 'live-token',
+                'user': {'uid': 42, 'username': 'viewer'},
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/auth/me') {
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'user': {'uid': 42},
+                'room': {'uuid': 'room-1'},
+                'live_state': {'online': false},
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/live/list') {
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'list': [
+                  {
+                    'uuid': 'room-1',
+                    'title': '**Test room**',
+                    'owner_uid': 42,
+                    'owner_name': 'viewer',
+                    'online': true,
+                    'viewers': 8,
+                    'tags': ['test'],
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/live/play-lines') {
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'lines': [
+                  {'name': 'default', 'base': 'https://stream.example.test'},
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/site/settings') {
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'settings': {'announcement': '**Welcome**'},
+              }),
+              200,
+            );
+          }
+          return http.Response('not found', 404);
+        });
+        final client = OttohubClient(options: optionsFor(httpClient));
+
+        final login = await client.live.login(
+          uidOrEmail: 'viewer@example.test',
+          password: 'secret',
+        );
+        final account = await client.live.currentAccount();
+        final streams = await client.live.list();
+        final lines = await client.live.playLines();
+        final settings = await client.live.siteSettings();
+
+        expect(login.data.token, 'live-token');
+        expect(client.liveToken, 'live-token');
+        expect(client.token, isNull);
+        expect(requests[0].body, contains('"uid_email":"viewer@example.test"'));
+        expect(requests[1].headers['Authorization'], 'Bearer live-token');
+        expect(account.data.room?.string('uuid'), 'room-1');
+        expect(streams.data.single.id, 'room-1');
+        expect(
+          streams.data.single.markdownTitle?.toHtml(),
+          contains('<strong>Test room</strong>'),
+        );
+        expect(lines.data.single.baseUrl, 'https://stream.example.test');
+        expect(
+          settings.data.announcement?.toHtml(),
+          contains('<strong>Welcome</strong>'),
+        );
+        client.close();
+      },
+    );
+
     test('sends Markdown source unchanged in comment requests', () async {
       late Map<String, Object?> requestBody;
       final httpClient = MockClient((request) async {

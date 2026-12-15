@@ -75,6 +75,7 @@ class OttohubOptions {
     Uri? apiBaseUri,
     Uri? chatBaseUri,
     Uri? downloadBaseUri,
+    Uri? liveBaseUri,
     http.Client? httpClient,
     OttohubHttpTransport? httpTransport,
     WebSocketConnector? webSocketConnector,
@@ -84,6 +85,7 @@ class OttohubOptions {
        chatBaseUri = chatBaseUri ?? Uri.https('api-chat.ottohub.cn', ''),
        downloadBaseUri =
            downloadBaseUri ?? Uri.https('download.ottohub.cn', ''),
+       liveBaseUri = liveBaseUri ?? Uri.https('otoo.live', ''),
        httpTransport = _resolveTransport(httpClient, httpTransport),
        webSocketConnector = webSocketConnector ?? WebSocketChannel.connect {
     if (requestTimeout <= Duration.zero) {
@@ -92,6 +94,7 @@ class OttohubOptions {
     _validateBaseUri(this.apiBaseUri, 'apiBaseUri');
     _validateBaseUri(this.chatBaseUri, 'chatBaseUri');
     _validateBaseUri(this.downloadBaseUri, 'downloadBaseUri');
+    _validateBaseUri(this.liveBaseUri, 'liveBaseUri');
   }
 
   /// Main API base URI.
@@ -102,6 +105,9 @@ class OttohubOptions {
 
   /// Download center API base URI.
   final Uri downloadBaseUri;
+
+  /// OTTOhub live site API base URI.
+  final Uri liveBaseUri;
 
   /// Request timeout, required at initialization.
   final Duration requestTimeout;

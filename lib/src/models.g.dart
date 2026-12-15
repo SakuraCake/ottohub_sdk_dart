@@ -106,6 +106,59 @@ Map<String, dynamic> _$LoginResultFieldsToJson(_LoginResultFields instance) =>
       'cover_url': ?instance.coverUrl,
     };
 
+_LiveLoginFields _$LiveLoginFieldsFromJson(Map<String, dynamic> json) =>
+    _LiveLoginFields(token: json['session_token'] as String?);
+
+Map<String, dynamic> _$LiveLoginFieldsToJson(_LiveLoginFields instance) =>
+    <String, dynamic>{'session_token': ?instance.token};
+
+_LiveStreamFields _$LiveStreamFieldsFromJson(Map<String, dynamic> json) =>
+    _LiveStreamFields(
+      id: json['uuid'] as String?,
+      title: json['title'] as String?,
+      coverUrl: json['cover'] as String?,
+      intro: json['intro'] as String?,
+      visibility: readApiInt(json['visibility']),
+      isGore: readApiInt(json['is_gore']),
+      ownerId: readApiInt(json['owner_uid']),
+      ownerName: json['owner_name'] as String?,
+      avatarUrl: json['avatar'] as String?,
+      online: readApiBool(json['online']),
+      viewers: readApiInt(json['viewers']),
+      liveSource: readApiInt(json['live_source']),
+      streamUrl: json['stream'] as String?,
+      hlsUrl: json['hls'] as String?,
+      tags: json['tags'] as List<dynamic>?,
+    );
+
+Map<String, dynamic> _$LiveStreamFieldsToJson(_LiveStreamFields instance) =>
+    <String, dynamic>{
+      'uuid': ?instance.id,
+      'title': ?instance.title,
+      'cover': ?instance.coverUrl,
+      'intro': ?instance.intro,
+      'visibility': ?instance.visibility,
+      'is_gore': ?instance.isGore,
+      'owner_uid': ?instance.ownerId,
+      'owner_name': ?instance.ownerName,
+      'avatar': ?instance.avatarUrl,
+      'online': ?instance.online,
+      'viewers': ?instance.viewers,
+      'live_source': ?instance.liveSource,
+      'stream': ?instance.streamUrl,
+      'hls': ?instance.hlsUrl,
+      'tags': ?instance.tags,
+    };
+
+_LivePlayLineFields _$LivePlayLineFieldsFromJson(Map<String, dynamic> json) =>
+    _LivePlayLineFields(
+      name: json['name'] as String?,
+      baseUrl: json['base'] as String?,
+    );
+
+Map<String, dynamic> _$LivePlayLineFieldsToJson(_LivePlayLineFields instance) =>
+    <String, dynamic>{'name': ?instance.name, 'base': ?instance.baseUrl};
+
 _ProfileFields _$ProfileFieldsFromJson(Map<String, dynamic> json) =>
     _ProfileFields(
       userId: readApiString(json['uid']),

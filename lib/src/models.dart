@@ -735,6 +735,117 @@ class LoginResult extends ApiObject {
   JsonObject toJson() => mergeJson(_fields.toJson());
 }
 
+/// Login response for the OTTOhub live site.
+class LiveLoginResult extends ApiObject {
+  /// Creates a live-site login response model.
+  LiveLoginResult(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : _fields = _LiveLoginFields.fromJson(json, parsingMode: parsingMode);
+
+  final _LiveLoginFields _fields;
+
+  /// Bearer token used by the live-site API.
+  String? get token => _fields.token;
+
+  /// Account object returned during login.
+  ApiObject? get user {
+    final value = json['user'];
+    return value is Map
+        ? ApiObject(asJsonObject(value), parsingMode: parsingMode)
+        : null;
+  }
+
+  @override
+  JsonObject toJson() => mergeJson(_fields.toJson());
+}
+
+/// Live room returned by the public live-list API.
+class LiveStream extends ApiObject {
+  /// Creates a live-room model.
+  LiveStream(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : _fields = _LiveStreamFields.fromJson(json, parsingMode: parsingMode);
+
+  final _LiveStreamFields _fields;
+
+  String? get id => _fields.id;
+  String? get title => _fields.title;
+  MarkdownText? get markdownTitle => markdown('title');
+  String? get coverUrl => _fields.coverUrl;
+  String? get intro => _fields.intro;
+  MarkdownText? get markdownIntro => markdown('intro');
+  int? get visibility => _fields.visibility;
+  int? get isGore => _fields.isGore;
+  String? get sectionId => string('section_id');
+  String? get postId => string('bid');
+  String? get ownerId => string('owner_uid');
+  String? get ownerName => _fields.ownerName;
+  MarkdownText? get markdownOwnerName => markdown('owner_name');
+  String? get avatarUrl => _fields.avatarUrl;
+  String? get createdAt => string('created_at');
+  String? get startedAt => string('started_at');
+  String? get lastStartedAt => string('last_started_at');
+  bool? get online => _fields.online;
+  int? get viewers => _fields.viewers;
+  int? get liveSource => _fields.liveSource;
+  String? get biliRoomId => string('bili_room_id');
+  String? get biliPlayUrl => string('bili_play_url');
+  String? get streamUrl => _fields.streamUrl;
+  String? get hlsUrl => _fields.hlsUrl;
+  List<Object?>? get tags => _fields.tags;
+  bool? get followed => boolean('followed');
+
+  @override
+  JsonObject toJson() => mergeJson(_fields.toJson());
+}
+
+/// A playback line advertised by the live site.
+class LivePlayLine extends ApiObject {
+  /// Creates a playback-line model.
+  LivePlayLine(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : _fields = _LivePlayLineFields.fromJson(json, parsingMode: parsingMode);
+
+  final _LivePlayLineFields _fields;
+
+  String? get name => _fields.name;
+  String? get baseUrl => _fields.baseUrl;
+
+  @override
+  JsonObject toJson() => mergeJson(_fields.toJson());
+}
+
+/// Authenticated account, room, and live-state response from `/api/auth/me`.
+class LiveAccountState extends ApiObject {
+  /// Creates a live account-state model.
+  LiveAccountState(super.json, {super.parsingMode = JsonParsingMode.lenient});
+
+  ApiObject? get user => _nestedObject('user');
+  ApiObject? get room => _nestedObject('room');
+  ApiObject? get liveState => _nestedObject('live_state');
+
+  ApiObject? _nestedObject(String key) {
+    final value = json[key];
+    return value is Map
+        ? ApiObject(asJsonObject(value), parsingMode: parsingMode)
+        : null;
+  }
+}
+
+/// Public live-site settings response, retaining unmodeled settings.
+class LiveSiteSettings extends ApiObject {
+  /// Creates a live-site settings response.
+  LiveSiteSettings(super.json, {super.parsingMode = JsonParsingMode.lenient});
+
+  ApiObject? get settings {
+    final value = json['settings'];
+    return value is Map
+        ? ApiObject(asJsonObject(value), parsingMode: parsingMode)
+        : null;
+  }
+
+  MarkdownText? get announcement => settings?.markdown('announcement');
+  MarkdownText? get announcementTitle =>
+      settings?.markdown('announcement_title');
+}
+
 /// Current-account profile response.
 class Profile extends ApiObject {
   /// Creates a profile model.
@@ -1264,6 +1375,129 @@ class _LoginResultFields {
   );
 
   JsonObject toJson() => _$LoginResultFieldsToJson(this);
+}
+
+@JsonSerializable(includeIfNull: false)
+class _LiveLoginFields {
+  const _LiveLoginFields({this.token});
+
+  @JsonKey(name: 'session_token')
+  final String? token;
+
+  factory _LiveLoginFields.fromJson(
+    JsonObject json, {
+    required JsonParsingMode parsingMode,
+  }) => _$LiveLoginFieldsFromJson(
+    _prepareApiModelJson(
+      json,
+      parsingMode: parsingMode,
+      stringFields: {'session_token'},
+    ),
+  );
+
+  JsonObject toJson() => _$LiveLoginFieldsToJson(this);
+}
+
+@JsonSerializable(includeIfNull: false)
+class _LiveStreamFields {
+  const _LiveStreamFields({
+    this.id,
+    this.title,
+    this.coverUrl,
+    this.intro,
+    this.visibility,
+    this.isGore,
+    this.ownerId,
+    this.ownerName,
+    this.avatarUrl,
+    this.online,
+    this.viewers,
+    this.liveSource,
+    this.streamUrl,
+    this.hlsUrl,
+    this.tags,
+  });
+
+  @JsonKey(name: 'uuid')
+  final String? id;
+  final String? title;
+  @JsonKey(name: 'cover')
+  final String? coverUrl;
+  final String? intro;
+  @JsonKey(fromJson: readApiInt)
+  final int? visibility;
+  @JsonKey(name: 'is_gore', fromJson: readApiInt)
+  final int? isGore;
+  @JsonKey(name: 'owner_uid', fromJson: readApiInt)
+  final int? ownerId;
+  @JsonKey(name: 'owner_name')
+  final String? ownerName;
+  @JsonKey(name: 'avatar')
+  final String? avatarUrl;
+  @JsonKey(fromJson: readApiBool)
+  final bool? online;
+  @JsonKey(fromJson: readApiInt)
+  final int? viewers;
+  @JsonKey(name: 'live_source', fromJson: readApiInt)
+  final int? liveSource;
+  @JsonKey(name: 'stream')
+  final String? streamUrl;
+  @JsonKey(name: 'hls')
+  final String? hlsUrl;
+  final List<Object?>? tags;
+
+  factory _LiveStreamFields.fromJson(
+    JsonObject json, {
+    required JsonParsingMode parsingMode,
+  }) => _$LiveStreamFieldsFromJson(
+    _prepareApiModelJson(
+      json,
+      parsingMode: parsingMode,
+      stringFields: {
+        'uuid',
+        'title',
+        'cover',
+        'intro',
+        'owner_name',
+        'avatar',
+        'stream',
+        'hls',
+      },
+      integerFields: {
+        'visibility',
+        'is_gore',
+        'owner_uid',
+        'viewers',
+        'live_source',
+      },
+      boolFields: {'online'},
+      listFields: {'tags'},
+    ),
+  );
+
+  JsonObject toJson() => _$LiveStreamFieldsToJson(this);
+}
+
+@JsonSerializable(includeIfNull: false)
+class _LivePlayLineFields {
+  const _LivePlayLineFields({this.name, this.baseUrl});
+
+  final String? name;
+  @JsonKey(name: 'base')
+  final String? baseUrl;
+
+  factory _LivePlayLineFields.fromJson(
+    JsonObject json, {
+    required JsonParsingMode parsingMode,
+  }) => _$LivePlayLineFieldsFromJson(
+    _prepareApiModelJson(
+      json,
+      parsingMode: parsingMode,
+      stringFields: {'name', 'base'},
+    ),
+  );
+
+  JsonObject toJson() => _$LivePlayLineFieldsToJson(this);
 }
 
 @JsonSerializable(includeIfNull: false)

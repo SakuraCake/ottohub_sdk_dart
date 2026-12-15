@@ -79,7 +79,16 @@ Set `preloadThreshold` and call `loadIfNeeded(remainingItems: ...)` from a scrol
 
 Typed services are available as `auth`, `videos`, `blogs`, `posts`, `channels`, `following`, `comments`, `seiga`, `media`, `uploads`, `moderation`, `messages`, `chat`, `system`, and `collections`. Models preserve unrecognized server fields through `ApiObject.json`. Responses expose typed `data` and the original response envelope through `ApiResponse.raw`.
 
-The SDK includes website account, video, blog, channel, following/block, comments/danmaku, media, moderation, messaging, slideshow, and chat APIs. Mobile routes are included where the survey confirmed their read behavior, including typed post feeds, video feed, and seiga discovery. Unknown response fields remain available through `ApiObject.json`. Use `client.raw.request` for additional routes.
+The SDK includes website account, video, blog, channel, following/block, comments/danmaku, media, moderation, messaging, slideshow, and chat APIs. Mobile routes are included where the survey confirmed their read behavior, including typed post feeds, video feed, and seiga discovery. The separate `client.live` service supports the `otoo.live` login, authenticated account state, public live list, playback lines, and site settings. Its token is held separately in `client.liveToken`. Unknown response fields remain available through `ApiObject.json`. Use `client.raw.request` with `host: ApiHost.live` for additional live-site routes.
+
+```dart
+final login = await client.live.login(
+  uidOrEmail: 'user@example.test',
+  password: 'password',
+);
+final rooms = await client.live.list();
+final account = await client.live.currentAccount();
+```
 
 ```dart
 final result = await client.raw.request(
