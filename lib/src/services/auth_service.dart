@@ -103,6 +103,29 @@ class AuthService extends _ApiService {
     query: tokenQuery(null),
   );
 
+  /// Validates the main-site token already assigned to this client.
+  ///
+  /// Applications can inject a saved token through [OttohubClient.token] and
+  /// call this method to restore the account profile. A rejected HTTP 401
+  /// clears the in-memory token. Other failures preserve it for retry.
+  Future<ApiResponse<Profile>> restoreSession() async {
+    final sessionToken = client.token;
+    if (sessionToken == null || sessionToken.trim().isEmpty) {
+      throw StateError('Set a main-site token before restoring the session.');
+    }
+    final sessionGeneration = client._tokenGeneration;
+    client._invalidateResponseCache();
+    try {
+      return await getProfile();
+    } on OttohubApiException catch (error) {
+      if (error.statusCode == 401 &&
+          client._tokenGeneration == sessionGeneration) {
+        client.token = null;
+      }
+      rethrow;
+    }
+  }
+
   /// Updates profile fields.
   Future<ApiResponse<Profile>> updateProfile(ProfileUpdateRequest request) =>
       object(

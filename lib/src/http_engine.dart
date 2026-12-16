@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import 'config.dart';
@@ -9,6 +10,7 @@ import 'cancellation.dart';
 import 'error_reporting.dart';
 import 'exceptions.dart';
 import 'models.dart';
+import 'response_cache.dart';
 
 typedef JsonDecoder<T> = T Function(Object? value);
 
@@ -16,6 +18,13 @@ class HttpEngine {
   HttpEngine(this.options);
 
   final OttohubOptions options;
+  int _cacheGeneration = 0;
+  int _activeMutations = 0;
+
+  void invalidateCache() {
+    _cacheGeneration++;
+    options.responseCache?.clear();
+  }
 
   Future<ApiResponse<T>> request<T>({
     required Uri uri,
@@ -24,6 +33,7 @@ class HttpEngine {
     Map<String, String> headers = const {},
     Object? body,
     bool formEncoded = false,
+    bool cacheResponse = true,
     OttohubCancellationToken? cancellationToken,
   }) async {
     final normalizedMethod = method.toUpperCase();
@@ -42,15 +52,24 @@ class HttpEngine {
         idempotencyKey.isNotEmpty;
     final mayRetry = isSafeMethod || canRetryUnsafe;
     final requestHeaders = <String, String>{
-      ...headers,
-      if (canRetryUnsafe) 'Idempotency-Key': idempotencyKey,
+      'user-agent': options.userAgent,
+      for (final entry in headers.entries) entry.key.toLowerCase(): entry.value,
+      if (canRetryUnsafe) 'idempotency-key': idempotencyKey,
     };
     final encodedBody = _encodeBody(body, formEncoded);
     final stopwatch = Stopwatch()..start();
     final cache = options.responseCache;
-    final canCache = normalizedMethod == 'GET' && body == null && cache != null;
+    final canCache =
+        cacheResponse &&
+        normalizedMethod == 'GET' &&
+        body == null &&
+        cache != null &&
+        _activeMutations == 0;
+    final cacheGeneration = _cacheGeneration;
     final cacheKey = canCache ? _cacheKey(uri, requestHeaders) : null;
-    final cachedResponse = cacheKey == null ? null : cache!.read(cacheKey);
+    http.Response? cachedResponse;
+    http.Response? staleResponse;
+    var invalidatesCache = false;
     var attempt = 0;
 
     try {
@@ -59,8 +78,18 @@ class HttpEngine {
       }
       // Invalidate before sending a mutation because the server may apply it
       // even when the response is lost or reports an error.
-      if (normalizedMethod != 'GET') cache?.clear();
-      var response = cachedResponse;
+      if (!isSafeMethod && cache != null) {
+        invalidatesCache = true;
+        _activeMutations++;
+        invalidateCache();
+      }
+      cachedResponse = cacheKey == null ? null : cache!.read(cacheKey);
+      if (cachedResponse == null &&
+          cacheKey != null &&
+          cache is OttohubValidatingResponseCache) {
+        staleResponse = cache.readStale(cacheKey);
+      }
+      http.Response? response = cachedResponse;
       if (response == null) {
         while (true) {
           if (cancellationToken?.isCancelled ?? false) {
@@ -70,16 +99,29 @@ class HttpEngine {
           attempt++;
 
           try {
+            final validationHeaders = <String, String>{...requestHeaders};
+            final etag = staleResponse?.headers['etag'];
+            final lastModified = staleResponse?.headers['last-modified'];
+            if (etag != null) validationHeaders['if-none-match'] = etag;
+            if (lastModified != null) {
+              validationHeaders['if-modified-since'] = lastModified;
+            }
             response = await _send(
               uri: uri,
               method: normalizedMethod,
-              headers: requestHeaders,
+              headers: validationHeaders,
               encodedBody: encodedBody,
               formEncoded: formEncoded,
               timeout: options.requestTimeout - stopwatch.elapsed,
               cancellationToken: cancellationToken,
             );
-          } on http.ClientException catch (error, stackTrace) {
+          } on http.ClientException catch (_, stackTrace) {
+            if (cancellationToken?.isCancelled ?? false) {
+              throw const OttohubCancelledException();
+            }
+            const transportError = OttohubTransportException(
+              'HTTP request failed.',
+            );
             final shouldRetry = _canRetry(attempt, mayRetry);
             if (shouldRetry) {
               await _reportError(
@@ -87,7 +129,7 @@ class HttpEngine {
                 uri: uri,
                 attempt: attempt,
                 willRetry: true,
-                error: OttohubTransportException('Request failed: $error'),
+                error: transportError,
                 stackTrace: stackTrace,
               );
               await _waitBeforeRetry(
@@ -98,7 +140,17 @@ class HttpEngine {
               );
               continue;
             }
-            throw OttohubTransportException('Request failed: $error');
+            Error.throwWithStackTrace(transportError, stackTrace);
+          }
+
+          if (response.statusCode == 304 && staleResponse != null) {
+            if (response.headers['cache-control']?.toLowerCase().contains(
+                  'no-store',
+                ) ??
+                false) {
+              invalidateCache();
+            }
+            response = _mergeNotModifiedResponse(staleResponse, response);
           }
 
           if (_shouldRetryStatus(
@@ -129,16 +181,18 @@ class HttpEngine {
         }
       }
 
-      final decodedBody = _decodeBody(response.bodyBytes);
+      final completedResponse = response;
+      final decodedBody = _decodeBody(completedResponse.bodyBytes);
       final raw = decodedBody is Map
           ? asJsonObject(decodedBody)
           : <String, Object?>{'value': decodedBody};
       final apiStatus = raw['status']?.toString();
       final message = raw['message']?.toString();
 
-      if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (completedResponse.statusCode < 200 ||
+          completedResponse.statusCode >= 300) {
         throw OttohubApiException(
-          statusCode: response.statusCode,
+          statusCode: completedResponse.statusCode,
           apiCode: _errorCode(raw),
           message: message ?? 'HTTP ${response.statusCode}',
           response: decodedBody,
@@ -157,14 +211,22 @@ class HttpEngine {
           ? raw['data']
           : decodedBody;
       final result = ApiResponse<T>(
-        statusCode: response.statusCode,
+        statusCode: completedResponse.statusCode,
         status: apiStatus,
         data: decode(data),
         message: message,
         raw: raw,
       );
-      if (cachedResponse == null && _isCacheable(response)) {
-        if (cacheKey != null) cache!.write(cacheKey, response);
+      if (cacheKey != null &&
+          cachedResponse == null &&
+          cacheGeneration == _cacheGeneration &&
+          _isCacheable(
+            uri,
+            requestHeaders,
+            completedResponse,
+            supportsValidation: cache is OttohubValidatingResponseCache,
+          )) {
+        cache!.write(cacheKey, _cacheSnapshot(completedResponse));
       }
       return result;
     } on FormatException catch (error, stackTrace) {
@@ -179,8 +241,8 @@ class HttpEngine {
       );
       throw formatError;
     } on TypeError catch (error, stackTrace) {
-      final formatError = OttohubFormatException(
-        'The server response does not match the expected JSON types: $error',
+      const formatError = OttohubFormatException(
+        'The server response does not match the expected JSON types.',
       );
       await _reportError(
         method: normalizedMethod,
@@ -201,7 +263,7 @@ class HttpEngine {
         stackTrace: stackTrace,
       );
       rethrow;
-    } on TimeoutException catch (error, stackTrace) {
+    } on TimeoutException catch (_, stackTrace) {
       final timeoutError = OttohubTimeoutException(
         'Request timed out after ${options.requestTimeout}.',
       );
@@ -214,10 +276,8 @@ class HttpEngine {
         stackTrace: stackTrace,
       );
       throw timeoutError;
-    } catch (error, stackTrace) {
-      final transportError = OttohubTransportException(
-        'Request failed: $error',
-      );
+    } catch (_, stackTrace) {
+      const transportError = OttohubTransportException('HTTP request failed.');
       await _reportError(
         method: normalizedMethod,
         uri: uri,
@@ -226,7 +286,9 @@ class HttpEngine {
         error: transportError,
         stackTrace: stackTrace,
       );
-      throw transportError;
+      Error.throwWithStackTrace(transportError, stackTrace);
+    } finally {
+      if (invalidatesCache) _activeMutations--;
     }
   }
 
@@ -254,17 +316,23 @@ class HttpEngine {
 
     Future<http.Response> sendAndRead() async {
       final sendFuture = options.httpTransport.send(request);
+      unawaited(
+        sendFuture.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+      );
       while (await iterator.moveNext().timeout(
         _remaining(stopwatch, options.requestTimeout),
       )) {
         request.sink.add(iterator.current);
       }
-      await request.sink.close();
+      unawaited(request.sink.close().catchError((Object _) {}));
       final response = await sendFuture.timeout(
         _remaining(stopwatch, options.requestTimeout),
       );
-      final body = await response.stream.toBytes().timeout(
-        _remaining(stopwatch, options.requestTimeout),
+      final body = await _readResponseBody(
+        response.stream,
+        maxBytes: options.maxResponseBytes,
+        remaining: () => _remaining(stopwatch, options.requestTimeout),
+        abort: () => _abort(abortTrigger),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw OttohubApiException(
@@ -283,6 +351,8 @@ class HttpEngine {
     }
 
     try {
+      _activeMutations++;
+      invalidateCache();
       if (cancellationToken?.isCancelled ?? false) {
         throw const OttohubCancelledException();
       }
@@ -294,7 +364,7 @@ class HttpEngine {
                 throw const OttohubCancelledException();
               }),
             ]);
-      options.responseCache?.clear();
+      invalidateCache();
       return response;
     } on TimeoutException catch (_, stackTrace) {
       _abort(abortTrigger);
@@ -352,7 +422,7 @@ class HttpEngine {
       _abort(abortTrigger);
       await iterator.cancel();
       _closeRequestSink(request);
-      final transportError = OttohubTransportException('Upload failed: $error');
+      const transportError = OttohubTransportException('Upload failed.');
       await _reportError(
         method: 'PUT',
         uri: uri,
@@ -362,6 +432,8 @@ class HttpEngine {
         stackTrace: stackTrace,
       );
       throw transportError;
+    } finally {
+      _activeMutations--;
     }
   }
 
@@ -406,8 +478,11 @@ class HttpEngine {
       final streamed = await options.httpTransport
           .send(request)
           .timeout(_remaining(stopwatch, timeout));
-      final bytes = await streamed.stream.toBytes().timeout(
-        _remaining(stopwatch, timeout),
+      final bytes = await _readResponseBody(
+        streamed.stream,
+        maxBytes: options.maxResponseBytes,
+        remaining: () => _remaining(stopwatch, timeout),
+        abort: () => _abort(abortTrigger),
       );
       return http.Response.bytes(
         bytes,
@@ -586,20 +661,61 @@ class HttpEngine {
         (left, right) =>
             left.key.toLowerCase().compareTo(right.key.toLowerCase()),
       );
-    return jsonEncode([
+    final material = jsonEncode([
       uri.toString(),
       for (final entry in normalizedHeaders)
         [entry.key.toLowerCase(), entry.value],
     ]);
+    return sha256.convert(utf8.encode(material)).toString();
   }
 
-  bool _isCacheable(http.Response response) {
+  http.Response _cacheSnapshot(http.Response response) => http.Response.bytes(
+    Uint8List.fromList(response.bodyBytes).asUnmodifiableView(),
+    response.statusCode,
+    headers: Map.unmodifiable(response.headers),
+    reasonPhrase: response.reasonPhrase,
+  );
+
+  http.Response _mergeNotModifiedResponse(
+    http.Response cached,
+    http.Response validation,
+  ) {
+    final headers = {...cached.headers, ...validation.headers};
+    if (!validation.headers.containsKey('date')) headers.remove('date');
+    if (!validation.headers.containsKey('age')) headers.remove('age');
+    headers['content-length'] = cached.bodyBytes.length.toString();
+    return http.Response.bytes(
+      Uint8List.fromList(cached.bodyBytes),
+      cached.statusCode,
+      headers: headers,
+      reasonPhrase: cached.reasonPhrase,
+    );
+  }
+
+  bool _isCacheable(
+    Uri uri,
+    Map<String, String> requestHeaders,
+    http.Response response, {
+    required bool supportsValidation,
+  }) {
     if (response.statusCode < 200 || response.statusCode >= 300) return false;
+    if (uri.path.toLowerCase().contains('presigned')) return false;
+    if (redactErrorUri(uri) != uri) return false;
+    if (requestHeaders.containsKey('authorization') ||
+        requestHeaders.containsKey('cookie')) {
+      return false;
+    }
     final cacheControl = response.headers['cache-control']?.toLowerCase() ?? '';
     if (response.headers['vary']?.trim() == '*') return false;
+    if (!supportsValidation &&
+        RegExp(r'(?:^|,)\s*max-age\s*=\s*"?0"?(?:\s*,|$)')
+            .hasMatch(cacheControl)) {
+      return false;
+    }
     return !cacheControl.split(',').any((directive) {
       final normalized = directive.trim();
-      return normalized == 'no-store' || normalized == 'no-cache';
+      return normalized == 'no-store' ||
+          (normalized == 'no-cache' && !supportsValidation);
     });
   }
 
@@ -685,4 +801,29 @@ class HttpEngine {
   Never _throwTimeout() => throw OttohubTimeoutException(
     'Request timed out after ${options.requestTimeout}.',
   );
+}
+
+Future<Uint8List> _readResponseBody(
+  Stream<List<int>> stream, {
+  required int maxBytes,
+  required Duration Function() remaining,
+  required void Function() abort,
+}) async {
+  final iterator = StreamIterator<List<int>>(stream);
+  final builder = BytesBuilder(copy: false);
+  var completed = false;
+  try {
+    while (await iterator.moveNext().timeout(remaining())) {
+      final chunk = iterator.current;
+      if (chunk.length > maxBytes - builder.length) {
+        abort();
+        throw OttohubResponseTooLargeException(maxBytes);
+      }
+      builder.add(chunk);
+    }
+    completed = true;
+    return builder.takeBytes();
+  } finally {
+    if (!completed) unawaited(iterator.cancel().catchError((Object _) {}));
+  }
 }

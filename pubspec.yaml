@@ -1,14 +1,14 @@
 name: ottohub_sdk_dart
 description: Typed, cross-platform Dart client for the OTTOhub APIs.
-version: 1.0.0
+version: 2.0.0
 repository: https://github.com/SakuraCake/ottohub_sdk_dart
 environment:
   sdk: ^3.14.3
 
 dependencies:
+  crypto: ^3.0.8
   http: ^1.7.0
   json_annotation: ^4.12.0
-  markdown: ^7.3.1
   web_socket_channel: ^3.0.3
 
 dev_dependencies:

@@ -160,9 +160,14 @@ void main() {
       );
 
       await pager.loadNextPage();
+      final loadedSnapshot = pager.items;
+      expect(identical(loadedSnapshot, pager.items), isTrue);
       await pager.refresh();
 
       expect(pager.items, [2]);
+      expect(loadedSnapshot, [1]);
+      expect(identical(loadedSnapshot, pager.items), isFalse);
+      expect(identical(pager.items, pager.items), isTrue);
       expect(pager.nextOffset, 1);
       expect(notifications, 5);
     });

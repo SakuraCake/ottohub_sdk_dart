@@ -38,10 +38,20 @@ class OttohubFormatException extends OttohubException {
   const OttohubFormatException(super.message);
 }
 
-/// A transport failure occurred before an HTTP response was received.
+/// A transport failure occurred while sending a request or reading a response.
 class OttohubTransportException extends OttohubException {
   /// Creates a transport exception.
   const OttohubTransportException(super.message);
+}
+
+/// An HTTP response exceeded the configured body size limit.
+class OttohubResponseTooLargeException extends OttohubException {
+  /// Creates an exception for the configured limit in bytes.
+  OttohubResponseTooLargeException(this.maxResponseBytes)
+    : super('Response body exceeded the $maxResponseBytes-byte limit.');
+
+  /// The configured response body size limit in bytes.
+  final int maxResponseBytes;
 }
 
 /// A request did not complete before the configured timeout.

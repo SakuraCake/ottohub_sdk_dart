@@ -1,4 +1,13 @@
-# Unreleased
+# 2.0.0
+
+* Breaking change: remove `MarkdownText.toHtml()`. Use `MarkdownText.source` with an application Markdown renderer.
+* Bound API and presigned-upload response reads with a configurable 32 MiB default limit.
+* Breaking change: require `maxAge`, `maxEntries`, and `maxBytes` when constructing `MemoryOttohubResponseCache`.
+* Hash cache keys, skip credential-bearing and presigned requests, and prevent invalidated in-flight requests from repopulating the cache.
+* Reuse immutable accumulated-item snapshots in offset and cursor pagers.
+* Replace raw transport exception text with credential-safe HTTP and upload failure messages.
+* Clear rejected session tokens only when the failed validation belongs to the current session generation.
+* Honor HTTP freshness headers and revalidate stale responses with ETag or Last-Modified.
 
 * Add `client.otooLive` and `OtooLiveService` names, keeping `client.live` and `LiveService` as compatibility aliases.
 * Add saved-token session restoration and local session clearing for the third-party live platform.

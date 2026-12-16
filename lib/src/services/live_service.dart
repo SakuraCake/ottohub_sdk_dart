@@ -37,11 +37,30 @@ class OtooLiveService extends _ApiService {
       throw ArgumentError.value(token, 'token', 'Must not be empty.');
     }
     client.liveToken = token;
-    client.options.responseCache?.clear();
+    return restoreSession();
+  }
+
+  /// Validates the live-platform token already assigned to this client.
+  ///
+  /// This is convenient when the token was supplied to [OttohubClient] or
+  /// restored by the application before creating its services. A rejected
+  /// HTTP 401 clears the in-memory token. Other failures preserve it for retry.
+  Future<ApiResponse<LiveAccountState>> restoreSession() async {
+    final sessionToken = client.liveToken;
+    if (sessionToken == null || sessionToken.isEmpty) {
+      throw StateError(
+        'Set a live-platform token before restoring the session.',
+      );
+    }
+    final sessionGeneration = client._liveTokenGeneration;
+    client._invalidateResponseCache();
     try {
       return await currentAccount();
     } on OttohubApiException catch (error) {
-      if (error.statusCode == 401) client.liveToken = null;
+      if (error.statusCode == 401 &&
+          client._liveTokenGeneration == sessionGeneration) {
+        client.liveToken = null;
+      }
       rethrow;
     }
   }

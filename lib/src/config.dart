@@ -80,6 +80,7 @@ class OttohubOptions {
   OttohubOptions({
     required this.requestTimeout,
     required this.retryPolicy,
+    this.maxResponseBytes = 32 * 1024 * 1024,
     Uri? apiBaseUri,
     Uri? chatBaseUri,
     Uri? downloadBaseUri,
@@ -96,7 +97,7 @@ class OttohubOptions {
     this.errorHandler,
     this.idempotencyKeyProvider,
     this.jsonParsingMode = JsonParsingMode.lenient,
-    this.userAgent = 'ottohub_sdk_dart/1.0.0',
+    this.userAgent = 'ottohub_sdk_dart/2.0.0',
   }) : apiBaseUri = apiBaseUri ?? Uri.https('api.ottohub.cn', ''),
        chatBaseUri = chatBaseUri ?? Uri.https('api-chat.ottohub.cn', ''),
        downloadBaseUri =
@@ -106,6 +107,9 @@ class OttohubOptions {
        webSocketConnector = webSocketConnector ?? WebSocketChannel.connect {
     if (requestTimeout <= Duration.zero) {
       throw ArgumentError.value(requestTimeout, 'requestTimeout');
+    }
+    if (maxResponseBytes <= 0) {
+      throw ArgumentError.value(maxResponseBytes, 'maxResponseBytes');
     }
     _validateBaseUri(this.apiBaseUri, 'apiBaseUri');
     _validateBaseUri(this.chatBaseUri, 'chatBaseUri');
@@ -128,6 +132,9 @@ class OttohubOptions {
   /// Request timeout, required at initialization.
   final Duration requestTimeout;
 
+  /// Maximum body bytes read from an API or upload response. Defaults to 32 MiB.
+  final int maxResponseBytes;
+
   /// Retry policy, required at initialization.
   final RetryPolicy retryPolicy;
 
@@ -137,7 +144,7 @@ class OttohubOptions {
   /// HTTP transport used for API requests and uploads.
   final OttohubHttpTransport httpTransport;
 
-  /// Optional response cache. Only successful, cacheable GET responses use it.
+  /// Optional cache for successful GET responses. Use one cache per client.
   final OttohubResponseCache? responseCache;
 
   /// Optional callback for recording each failed or retryable request attempt.

@@ -74,6 +74,7 @@ class ApiPager<T> {
   final ApiItemKey<T>? itemKey;
 
   final List<T> _items = [];
+  List<T>? _itemsSnapshot;
   final Set<Object> _itemKeys = {};
   int _nextOffset;
   int? _totalCount;
@@ -85,7 +86,7 @@ class ApiPager<T> {
   int _generation = 0;
 
   /// Accumulated results, exposed as an immutable snapshot.
-  List<T> get items => List<T>.unmodifiable(_items);
+  List<T> get items => _itemsSnapshot ??= List<T>.unmodifiable(_items);
 
   /// The next offset that will be passed to [loader].
   int get nextOffset => _nextOffset;
@@ -157,6 +158,7 @@ class ApiPager<T> {
     _generation++;
     _inFlight = null;
     _items.clear();
+    _itemsSnapshot = null;
     _itemKeys.clear();
     _nextOffset = initialOffset;
     _totalCount = null;
@@ -194,6 +196,7 @@ class ApiPager<T> {
       final page = await loader(offset: offset, limit: pageSize);
       if (generation != _generation) return;
 
+      _itemsSnapshot = null;
       _appendItems(_items, page.items, itemKey, _itemKeys);
       final nextOffset = offset + pageSize;
       _nextOffset = nextOffset;
@@ -409,6 +412,7 @@ class ApiCursorPager<T, C> {
   final ApiItemKey<T>? itemKey;
 
   final List<T> _items = [];
+  List<T>? _itemsSnapshot;
   final Set<Object> _itemKeys = {};
   C? _nextCursor;
   int? _totalCount;
@@ -421,7 +425,7 @@ class ApiCursorPager<T, C> {
   bool _started = false;
 
   /// Accumulated results, exposed as an immutable snapshot.
-  List<T> get items => List<T>.unmodifiable(_items);
+  List<T> get items => _itemsSnapshot ??= List<T>.unmodifiable(_items);
 
   /// Cursor that will be passed to the next request.
   C? get nextCursor => _started ? _nextCursor : initialCursor;
@@ -489,6 +493,7 @@ class ApiCursorPager<T, C> {
     _generation++;
     _inFlight = null;
     _items.clear();
+    _itemsSnapshot = null;
     _itemKeys.clear();
     _nextCursor = null;
     _totalCount = null;
@@ -527,6 +532,7 @@ class ApiCursorPager<T, C> {
       final page = await loader(cursor: cursor, limit: pageSize);
       if (generation != _generation) return;
 
+      _itemsSnapshot = null;
       _appendItems(_items, page.items, itemKey, _itemKeys);
       _nextCursor = page.nextCursor;
       _totalCount = page.totalCount ?? _totalCount;

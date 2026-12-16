@@ -120,8 +120,8 @@ void main() {
       expect(response.data.items.single.id, 'post-1');
       expect(response.data.items.single.likeCount, 4);
       expect(
-        response.data.items.single.markdownContent?.toHtml(),
-        contains('<strong>post body</strong>'),
+        response.data.items.single.markdownContent?.source,
+        '**post body**',
       );
       client.close();
     });
@@ -267,15 +267,9 @@ void main() {
         expect(requests[1].headers['Authorization'], 'Bearer live-token');
         expect(account.data.room?.string('uuid'), 'room-1');
         expect(streams.data.single.id, 'room-1');
-        expect(
-          streams.data.single.markdownTitle?.toHtml(),
-          contains('<strong>Test room</strong>'),
-        );
+        expect(streams.data.single.markdownTitle?.source, '**Test room**');
         expect(lines.data.single.baseUrl, 'https://stream.example.test');
-        expect(
-          settings.data.announcement?.toHtml(),
-          contains('<strong>Welcome</strong>'),
-        );
+        expect(settings.data.announcement?.source, '**Welcome**');
         client.close();
       },
     );
@@ -294,15 +288,137 @@ void main() {
           200,
         );
       });
-      final client = OttohubClient(options: optionsFor(httpClient));
+      final client = OttohubClient(
+        options: optionsFor(httpClient),
+        liveToken: 'saved-live-token',
+      );
 
-      final account = await client.otooLive.resumeSession('saved-live-token');
+      final account = await client.otooLive.restoreSession();
 
       expect(authorization, 'Bearer saved-live-token');
       expect(account.data.user?.string('username'), 'viewer');
       expect(client.liveToken, 'saved-live-token');
       client.close();
     });
+
+    test('restores a main-site session from an injected token', () async {
+      var statusCode = 200;
+      late Uri requestedUri;
+      final httpClient = MockClient((request) async {
+        requestedUri = request.url;
+        return http.Response(
+          jsonEncode({
+            'status': statusCode == 200 ? 'success' : 'error',
+            if (statusCode == 200) 'data': {'uid': 42, 'username': 'reader'},
+            if (statusCode != 200) 'message': 'denied',
+          }),
+          statusCode,
+        );
+      });
+      final client = OttohubClient(
+        options: optionsFor(httpClient),
+        token: 'saved-main-token',
+      );
+
+      final profile = await client.auth.restoreSession();
+
+      expect(requestedUri.path, '/api/profile');
+      expect(requestedUri.queryParameters['token'], 'saved-main-token');
+      expect(profile.data.username, 'reader');
+      expect(client.token, 'saved-main-token');
+
+      statusCode = 401;
+      await expectLater(
+        client.auth.restoreSession(),
+        throwsA(isA<OttohubApiException>()),
+      );
+      expect(client.token, isNull);
+
+      statusCode = 503;
+      client.token = 'retry-main-token';
+      await expectLater(
+        client.auth.restoreSession(),
+        throwsA(isA<OttohubApiException>()),
+      );
+      expect(client.token, 'retry-main-token');
+      client.close();
+    });
+
+    test('a stale main-site 401 does not clear a replacement token', () async {
+      final requestStarted = Completer<void>();
+      final response = Completer<http.Response>();
+      final httpClient = MockClient((_) async {
+        requestStarted.complete();
+        return response.future;
+      });
+      final client = OttohubClient(
+        options: optionsFor(httpClient),
+        token: 'old-token',
+      );
+
+      final restoring = client.auth.restoreSession();
+      await requestStarted.future;
+      client.token = 'new-token';
+      response.complete(
+        http.Response('{"status":"error","message":"denied"}', 401),
+      );
+
+      await expectLater(restoring, throwsA(isA<OttohubApiException>()));
+      expect(client.token, 'new-token');
+      client.close();
+    });
+
+    test('a stale main-site 401 does not clear a token restored after switching back', () async {
+      final requestStarted = Completer<void>();
+      final response = Completer<http.Response>();
+      final httpClient = MockClient((_) async {
+        requestStarted.complete();
+        return response.future;
+      });
+      final client = OttohubClient(
+        options: optionsFor(httpClient),
+        token: 'same-token',
+      );
+
+      final restoring = client.auth.restoreSession();
+      await requestStarted.future;
+      client.token = 'other-token';
+      client.token = 'same-token';
+      response.complete(
+        http.Response('{"status":"error","message":"denied"}', 401),
+      );
+
+      await expectLater(restoring, throwsA(isA<OttohubApiException>()));
+      expect(client.token, 'same-token');
+      client.close();
+    });
+
+    test(
+      'a stale live-platform 401 does not clear a replacement token',
+      () async {
+        final requestStarted = Completer<void>();
+        final response = Completer<http.Response>();
+        final httpClient = MockClient((_) async {
+          requestStarted.complete();
+          return response.future;
+        });
+        final client = OttohubClient(
+          options: optionsFor(httpClient),
+          liveToken: 'old-token',
+        );
+
+        final restoring = client.otooLive.restoreSession();
+        await requestStarted.future;
+        client.liveToken = 'new-token';
+        response.complete(
+          http.Response('{"status":"error","message":"denied"}', 401),
+        );
+
+        await expectLater(restoring, throwsA(isA<OttohubApiException>()));
+        expect(client.liveToken, 'new-token');
+        client.close();
+      },
+    );
 
     test(
       'clears a rejected live-platform token but preserves it on server errors',
@@ -354,7 +470,11 @@ void main() {
                 200,
               );
             }),
-            responseCache: MemoryOttohubResponseCache(),
+            responseCache: MemoryOttohubResponseCache(
+              maxAge: const Duration(minutes: 1),
+              maxEntries: 10,
+              maxBytes: 1024,
+            ),
           ),
           token: 'account-one',
           chatToken: 'account-one-chat-token',
@@ -931,6 +1051,45 @@ void main() {
     });
 
     test(
+      'does not expose transport exception URLs in SDK errors or logs',
+      () async {
+        final events = <OttohubErrorEvent>[];
+        final httpClient = MockClient((_) async {
+          throw http.ClientException(
+            'Network error for https://api.example.test/path?token=secret',
+          );
+        });
+        final client = OttohubClient(
+          options: OttohubOptions(
+            requestTimeout: const Duration(seconds: 2),
+            retryPolicy: const RetryPolicy.none(),
+            errorLogger: events.add,
+            httpClient: httpClient,
+          ),
+        );
+
+        await expectLater(
+          client.raw.request(
+            method: 'GET',
+            path: '/path',
+            query: {'token': 'secret'},
+          ),
+          throwsA(
+            isA<OttohubTransportException>().having(
+              (error) => error.message,
+              'message',
+              isNot(contains('secret')),
+            ),
+          ),
+        );
+
+        expect(events.single.message, isNot(contains('secret')));
+        expect(events.single.stackTrace.toString(), isNot(contains('secret')));
+        client.close();
+      },
+    );
+
+    test(
       'caches GET responses and clears them before a write request',
       () async {
         var getRequests = 0;
@@ -955,7 +1114,11 @@ void main() {
             requestTimeout: const Duration(seconds: 2),
             retryPolicy: const RetryPolicy.none(),
             httpClient: httpClient,
-            responseCache: MemoryOttohubResponseCache(),
+            responseCache: MemoryOttohubResponseCache(
+              maxAge: const Duration(minutes: 1),
+              maxEntries: 10,
+              maxBytes: 1024,
+            ),
           ),
         );
 
@@ -977,6 +1140,145 @@ void main() {
       },
     );
 
+    test(
+      'does not cache credential-bearing or presigned GET responses',
+      () async {
+        var requests = 0;
+        final httpClient = MockClient((_) async {
+          requests++;
+          return http.Response(
+            jsonEncode({
+              'status': 'success',
+              'data': {'count': requests},
+            }),
+            200,
+          );
+        });
+        final client = OttohubClient(
+          options: OttohubOptions(
+            requestTimeout: const Duration(seconds: 2),
+            retryPolicy: const RetryPolicy.none(),
+            httpClient: httpClient,
+            responseCache: MemoryOttohubResponseCache(
+              maxAge: const Duration(minutes: 1),
+              maxEntries: 10,
+              maxBytes: 1024,
+            ),
+          ),
+        );
+
+        for (var attempt = 0; attempt < 2; attempt++) {
+          await client.raw.request(
+            method: 'GET',
+            path: '/presigned',
+            query: {'token': 'credential'},
+          );
+        }
+
+        expect(requests, 2);
+        client.close();
+      },
+    );
+
+    test(
+      'invalidated in-flight GET responses cannot repopulate the cache',
+      () async {
+        final responseStarted = Completer<void>();
+        final response = Completer<http.Response>();
+        var requests = 0;
+        final httpClient = MockClient((request) async {
+          if (request.method == 'POST') {
+            return http.Response('{"status":"success","data":{}}', 200);
+          }
+          requests++;
+          if (requests == 1) {
+            responseStarted.complete();
+            return response.future;
+          }
+          return http.Response(
+            jsonEncode({
+              'status': 'success',
+              'data': {'count': requests},
+            }),
+            200,
+          );
+        });
+        final client = OttohubClient(
+          options: OttohubOptions(
+            requestTimeout: const Duration(seconds: 2),
+            retryPolicy: const RetryPolicy.none(),
+            httpClient: httpClient,
+            responseCache: MemoryOttohubResponseCache(
+              maxAge: const Duration(minutes: 1),
+              maxEntries: 10,
+              maxBytes: 1024,
+            ),
+          ),
+        );
+
+        final pendingGet = client.raw.request(method: 'GET', path: '/race');
+        await responseStarted.future;
+        await client.raw.request(method: 'POST', path: '/mutate');
+        response.complete(
+          http.Response('{"status":"success","data":{"count":1}}', 200),
+        );
+        await pendingGet;
+        final afterMutation = await client.raw.request(
+          method: 'GET',
+          path: '/race',
+        );
+
+        expect(afterMutation.data, {'count': 2});
+        expect(requests, 2);
+        client.close();
+      },
+    );
+
+    test('revalidates stale cached responses with ETag', () async {
+      var requests = 0;
+      final httpClient = MockClient((request) async {
+        requests++;
+        if (request.headers['if-none-match'] == '"version-1"') {
+          return http.Response(
+            '',
+            304,
+            headers: {'cache-control': 'max-age=60', 'etag': '"version-1"'},
+          );
+        }
+        return http.Response(
+          '{"status":"success","data":{"version":1}}',
+          200,
+          headers: {'cache-control': 'max-age=60', 'etag': '"version-1"'},
+        );
+      });
+      final client = OttohubClient(
+        options: OttohubOptions(
+          requestTimeout: const Duration(seconds: 2),
+          retryPolicy: const RetryPolicy.none(),
+          httpClient: httpClient,
+          responseCache: MemoryOttohubResponseCache(
+            maxAge: const Duration(milliseconds: 20),
+            maxEntries: 10,
+            maxBytes: 1024,
+          ),
+        ),
+      );
+
+      final first = await client.raw.request(method: 'GET', path: '/etag');
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      final revalidated = await client.raw.request(
+        method: 'GET',
+        path: '/etag',
+      );
+      final freshAgain = await client.raw.request(method: 'GET', path: '/etag');
+
+      expect(first.data, {'version': 1});
+      expect(revalidated.data, {'version': 1});
+      expect(freshAgain.data, {'version': 1});
+      expect(requests, 2);
+      client.close();
+    });
+
     test('does not cache responses with Vary star', () async {
       var requests = 0;
       final httpClient = MockClient((_) async {
@@ -995,7 +1297,11 @@ void main() {
           requestTimeout: const Duration(seconds: 2),
           retryPolicy: const RetryPolicy.none(),
           httpClient: httpClient,
-          responseCache: MemoryOttohubResponseCache(),
+          responseCache: MemoryOttohubResponseCache(
+            maxAge: const Duration(minutes: 1),
+            maxEntries: 10,
+            maxBytes: 1024,
+          ),
         ),
       );
 
@@ -1003,6 +1309,71 @@ void main() {
       await client.raw.request(method: 'GET', path: '/vary');
 
       expect(requests, 2);
+      client.close();
+    });
+
+    test(
+      'bounds streamed HTTP response bodies and cancels the stream',
+      () async {
+        final responseCancelled = Completer<void>();
+        final responseBody = StreamController<List<int>>(
+          onCancel: responseCancelled.complete,
+        );
+        final httpClient = MockClient.streaming((_, _) async {
+          scheduleMicrotask(() {
+            responseBody
+              ..add([1, 2, 3])
+              ..add([4, 5])
+              ..close();
+          });
+          return http.StreamedResponse(responseBody.stream, 200);
+        });
+        final client = OttohubClient(
+          options: OttohubOptions(
+            requestTimeout: const Duration(seconds: 2),
+            retryPolicy: const RetryPolicy.none(),
+            maxResponseBytes: 4,
+            httpClient: httpClient,
+          ),
+        );
+
+        await expectLater(
+          client.raw.request(method: 'GET', path: '/oversized'),
+          throwsA(
+            isA<OttohubResponseTooLargeException>().having(
+              (error) => error.maxResponseBytes,
+              'maxResponseBytes',
+              4,
+            ),
+          ),
+        );
+        await responseCancelled.future;
+        client.close();
+      },
+    );
+
+    test('bounds streamed presigned-upload response bodies', () async {
+      final httpClient = MockClient.streaming((_, requestBody) async {
+        await requestBody.toBytes();
+        return http.StreamedResponse(Stream.value([1, 2, 3, 4, 5]), 200);
+      });
+      final client = OttohubClient(
+        options: OttohubOptions(
+          requestTimeout: const Duration(seconds: 2),
+          retryPolicy: const RetryPolicy.none(),
+          maxResponseBytes: 4,
+          httpClient: httpClient,
+        ),
+      );
+
+      await expectLater(
+        client.uploads.putPresignedBytes(
+          uri: Uri.https('storage.example.test', '/signed-object'),
+          bytes: [1],
+          contentType: 'application/octet-stream',
+        ),
+        throwsA(isA<OttohubResponseTooLargeException>()),
+      );
       client.close();
     });
 

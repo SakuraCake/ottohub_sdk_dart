@@ -4,7 +4,7 @@ Cross-platform Dart SDK for the OTTOhub website API and confirmed official Andro
 
 ## Install
 
-Add `ottohub_sdk_dart: ^1.0.0` to the application's dependencies. The package uses `package:http` for HTTP, `web_socket_channel` for chat sockets, and generated JSON mappings for typed models.
+Add `ottohub_sdk_dart: ^2.0.0` to the application's dependencies. The package uses `package:http` for HTTP, `web_socket_channel` for chat sockets, and generated JSON mappings for typed models.
 
 ## Initialize
 
@@ -31,21 +31,40 @@ client.close();
 
 The request timeout covers sending the request, reading its response, and configured retry delays. Transient HTTP statuses and recognized `package:http` client failures can be retried according to the configured policy. `Retry-After` delta-seconds are honored for retryable responses. Unexpected local errors are surfaced without retrying. The retry policy sets total attempts, transient HTTP status codes, backoff, and whether non-idempotent methods may be retried. Write retries are disabled unless `retryUnsafeRequests` is explicitly enabled. The SDK does not persist credentials. Assign `client.token` or `client.chatToken` after obtaining them, and store them in the application if persistence is needed.
 
-`OttohubOptions.jsonParsingMode` controls JSON validation. The default `JsonParsingMode.lenient` converts common scalar mismatches such as numeric IDs and skips non-object list entries. Set it to `JsonParsingMode.strict` to reject mismatched typed fields, missing or incorrectly shaped lists, malformed list entries, pagination metadata, and total counts with `OttohubFormatException`.
+## Multiple accounts
+
+Each OttohubClient holds one main-site token, one chat token, and one independent live-platform token. Create one client per concurrently active account to keep credentials and caches isolated. Store tokens using the application secure-storage facilities and close each client when its account session ends. Close that account active chat connections as well. Each client owns its default HTTP transport, so give each account its own client instead of sharing one client-owned transport.
+
+```dart
+OttohubClient createAccountClient(String token) => OttohubClient(
+  options: OttohubOptions(
+    requestTimeout: const Duration(seconds: 20),
+    retryPolicy: const RetryPolicy.none(),
+  ),
+  token: token,
+);
+
+final firstAccount = createAccountClient(firstSavedToken);
+final secondAccount = createAccountClient(secondSavedToken);
+```
+
+
+
+`OttohubOptions.jsonParsingMode` controls JSON validation. It defaults to `JsonParsingMode.lenient`, which converts common scalar mismatches such as numeric IDs and skips non-object list entries. Set it to `JsonParsingMode.strict` to reject mismatched typed fields, missing or incorrectly shaped lists, malformed list entries, pagination metadata, and total counts with `OttohubFormatException`.
 
 Known fields on typed models use generated `json_serializable` mappings. Models also retain unrecognized response fields in `ApiObject.json` and `toJson()`.
 
 ## Markdown text
 
-Text fields are returned with their original Markdown source. Models expose `markdownContent`, `markdownIntro`, or `markdownDescription` for common content fields. `ApiObject.markdown('field_name')` wraps any string field, including fields added by the server after this SDK version. `MarkdownText.toHtml()` renders common Markdown, fenced code, tables, strikethrough, and autolinks while escaping HTML tags from the source.
+Text fields are returned with their original Markdown source. Models expose markdownContent, markdownIntro, or markdownDescription for common content fields. ApiObject.markdown(field_name) wraps any string field, including fields added by the server after this SDK version. MarkdownText preserves that source for your application Markdown renderer.
 
 ```dart
 final post = response.data.items.first;
-final html = post.markdownContent?.toHtml();
-final anyText = response.data.items.first.markdown('summary')?.toHtml();
+final markdownSource = post.markdownContent?.source;
+final anyMarkdownSource = response.data.items.first.markdown('summary')?.source;
 ```
 
-For Flutter, pass the source to the Markdown widget used by the application. When inserting generated HTML into a browser DOM, apply the application's HTML sanitization policy.
+For Flutter, pass the source to the Markdown widget used by the application.
 
 ## Pagination and infinite loading
 
@@ -90,7 +109,7 @@ final rooms = await client.otooLive.listRooms();
 final account = await client.otooLive.currentAccount();
 ```
 
-The live platform currently requires a UID or email and password for its own login. A main-site token cannot be exchanged for a live-platform session through any confirmed API. To restore a session without asking for the password again, pass the live platform's separately persisted token to `resumeSession`. Store it with the application's secure-storage facilities. A rejected HTTP 401 clears the in-memory token, while transient failures preserve it for retry. `clearSession()` only clears this client's in-memory token because a live-platform server-side logout endpoint has not been confirmed.
+The live platform currently requires a UID or email and password for its own login. A main-site token cannot be exchanged for a live-platform session through any confirmed API. Persist the live platform separate token with the application secure-storage facilities. Pass it to resumeSession, or provide it as liveToken when creating OttohubClient and call restoreSession(). A rejected HTTP 401 clears the in-memory token only when the failed validation belongs to the current live-platform session. Transient failures preserve the token for retry. clearSession() only clears this client in-memory token because a live-platform server-side logout endpoint has not been confirmed.
 
 ```dart
 final account = await client.otooLive.resumeSession(savedLiveToken);
@@ -98,7 +117,9 @@ final account = await client.otooLive.resumeSession(savedLiveToken);
 client.otooLive.clearSession();
 ```
 
-Use `client.auth.loginWithPassword(...)` for an explicit main-site password login. The existing `client.auth.login(...)` method remains available. Changing the main-site token clears the derived chat token and response cache. Close any active `OttohubChatConnection` before switching accounts because WebSocket connection lifetime remains with the caller.
+Use the explicit main-site password login method when a password login is needed. To validate a token loaded from application storage, assign it during OttohubClient construction and call restoreSession(). A rejected HTTP 401 clears the in-memory token only when the failed validation belongs to the current session. Transient failures preserve it for retry. Changing the main-site token clears the derived chat token and response cache. Close active OttohubChatConnection instances before switching accounts because WebSocket connection lifetime remains with the caller.
+
+Use `client.chat.exchangeToken()` to exchange the main-site token, then call chat REST methods or `client.chat.connect(room)`. Chat HTTP uses the chat token as a Bearer token. `OttohubChatConnection` exposes incoming frames, JSON sending, and close operations.
 
 ```dart
 final result = await client.raw.request(
@@ -108,7 +129,7 @@ final result = await client.raw.request(
 );
 ```
 
-HTTP, API, JSON-shape, timeout, and cancellation failures use `OttohubException` subtypes. `OttohubApiException` includes HTTP status, API error code when available, and decoded response data. Configure `errorLogger` to synchronously record sanitized failure events and `errorHandler` to run asynchronous application handling before the exception is rethrown. Both receive `OttohubErrorEvent`, which redacts credential-like query parameters and avoids copying response bodies into logs. Exceptions thrown by either callback are isolated from the original request failure.
+HTTP, API, JSON-shape, timeout, cancellation, and oversized-response failures use OttohubException subtypes. maxResponseBytes defaults to 32 MiB and can be lowered or raised in OttohubOptions. The limit is enforced while reading API and presigned-upload responses. OttohubApiException includes HTTP status, API error code when available, and decoded response data. Configure errorLogger to synchronously record sanitized failure events and errorHandler to run asynchronous application handling before the exception is rethrown. Both receive OttohubErrorEvent, which redacts credential-like query parameters and avoids copying response bodies into logs. Exceptions thrown by either callback are isolated from the original request failure.
 
 ```dart
 final client = OttohubClient(
@@ -125,7 +146,7 @@ final client = OttohubClient(
 );
 ```
 
-Configure `responseCache` to opt into bounded GET response caching. `MemoryOttohubResponseCache` provides an in-memory LRU cache with a configurable maximum age and entry count. Mutating requests clear the cache before they are sent, including requests that later fail or time out. Pass an `OttohubCancellationToken` to raw requests or use `client.withCancellationToken(token, operation)` to cancel typed service calls in that operation.
+Set responseCache to enable bounded GET response caching. MemoryOttohubResponseCache requires an explicit maximum age, entry count, and byte budget. The effective lifetime is capped by Cache-Control max-age, Age, and Expires. Responses marked no-store are skipped. Responses marked no-cache, or responses with ETag or Last-Modified validators that have expired, are retained as stale entries and validated before reuse. Conditional requests use ETag and Last-Modified, and a 304 Not Modified response reuses the cached body. Credential-bearing and presigned-URL requests are not cached. Mutating requests and account changes invalidate the cache, including requests that later fail or time out. Use one cache instance per client. Custom caches can implement OttohubValidatingResponseCache to support stale-entry validation. Pass an OttohubCancellationToken to raw requests or use client.withCancellationToken(token, operation) to cancel typed service calls in that operation.
 
 ## HTTP customization
 
@@ -139,10 +160,17 @@ An adapter implements `send(http.BaseRequest)` by forwarding the request body, h
 
 Single-part requests return `PresignedUpload`, and multipart requests return `MultipartPresignedUpload` with typed part numbers and URLs. Collection names are exposed as `ApiPage<String>`. Use `videoItems()` or `blogItems()` to get typed collection records. `client.messages.conversations()`, `commentReplies()`, and `mentions()` decode their observed response list keys and pagination totals. `client.chat.roomHistory()` includes both typed messages and pinned-announcement metadata.
 
-Use `client.chat.exchangeToken()` to exchange the main-site token, then call REST methods or `client.chat.connect(room)`. Chat HTTP uses the chat token as a Bearer token. The returned `OttohubChatConnection` exposes incoming frames, JSON sending, and close operations.
+
+## Migration from 1.0.0
+
+Version 2.0.0 removes `MarkdownText.toHtml()`. Read `MarkdownText.source` and render it with the application's Markdown renderer. `MemoryOttohubResponseCache` now requires `maxAge`, `maxEntries`, and `maxBytes` when constructed.
 
 ## Validation
 
-Run `dart run build_runner build` after changing annotated model fields. Then run `dart analyze` and `dart test` from the package directory. GitHub Actions runs formatting, generation consistency, analysis, tests, a Dart-to-JavaScript web compilation check, and `dart pub publish --dry-run` for pull requests and release tags. The API survey is in [API_SURVEY.md](API_SURVEY.md).
+When a verified endpoint response changes, update API_SURVEY.md with the observation and its verification context, then add or update a regression test for the affected model or service mapping. Run build_runner after changing annotated model fields. Then run dart analyze and dart test from the package directory. GitHub Actions runs formatting, generation consistency, analysis, tests, a Dart-to-JavaScript web compilation check, and a package publish dry run for pull requests and release tags. The API survey is in API_SURVEY.md.
 
 This package is distributed under the MIT License.
+
+## Runtime dependencies
+
+The runtime dependencies are crypto for SHA-256 cache-key fingerprints, http for cross-platform HTTP transport, json_annotation for generated model serialization, and web_socket_channel for chat connections. Development dependencies are build_runner, flutter_lints, json_serializable, and test. markdown is intentionally not a dependency. Markdown is returned as source text for rendering by the application.

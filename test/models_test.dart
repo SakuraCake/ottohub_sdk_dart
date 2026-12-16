@@ -20,7 +20,7 @@ void main() {
     expect(post.userId, '42');
     expect(post.likeCount, 3);
     expect(post.attachedVideoId, '8');
-    expect(post.markdownContent?.toHtml(), contains('<strong>hello</strong>'));
+    expect(post.markdownContent?.source, '**hello**');
     expect(post.toJson()['content'], '**hello**');
   });
 
@@ -62,7 +62,7 @@ void main() {
 
     expect(section.id, '7');
     expect(section.sortOrder, 2);
-    expect(section.markdownDescription?.toHtml(), contains('<strong>'));
+    expect(section.markdownDescription?.source, '**Updates**');
     expect(member.userId, '9');
     expect(member.role, 'member');
   });
@@ -108,13 +108,10 @@ void main() {
     expect(profile.experience, 8);
     expect(profile.isAdmin, isTrue);
     expect(profile.isAuditor, isFalse);
-    expect(profile.markdownIntro?.toHtml(), contains('<strong>hello</strong>'));
+    expect(profile.markdownIntro?.source, '**hello**');
     expect(downloads.android?.version, '3.0.4');
     expect(downloads.android?.size, 1200);
-    expect(
-      downloads.android?.markdownChangelog?.toHtml(),
-      contains('<strong>'),
-    );
+    expect(downloads.android?.markdownChangelog?.source, '**Updates**');
   });
 
   group('ApiObject', () {

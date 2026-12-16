@@ -123,14 +123,18 @@ class OttohubClient {
 
   /// Main-site token held in memory only.
   String? _token;
+  int _tokenGeneration = 0;
 
   String? get token => _token;
+
+  void _invalidateResponseCache() => _engine.invalidateCache();
 
   set token(String? value) {
     if (_token == value) return;
     _token = value;
+    _tokenGeneration++;
     _chatToken = null;
-    options.responseCache?.clear();
+    _invalidateResponseCache();
   }
 
   /// Chat token held in memory only.
@@ -141,18 +145,20 @@ class OttohubClient {
   set chatToken(String? value) {
     if (_chatToken == value) return;
     _chatToken = value;
-    options.responseCache?.clear();
+    _invalidateResponseCache();
   }
 
   /// Independent third-party live-platform token held in memory only.
   String? _liveToken;
+  int _liveTokenGeneration = 0;
 
   String? get liveToken => _liveToken;
 
   set liveToken(String? value) {
     if (_liveToken == value) return;
     _liveToken = value;
-    options.responseCache?.clear();
+    _liveTokenGeneration++;
+    _invalidateResponseCache();
   }
 
   /// Closes the configured HTTP transport and releases its owned resources.
