@@ -212,6 +212,9 @@
 | POST | `/api/moderation/videos/{id}/report`, `/blogs/{id}/report`, `/video-comments/{id}/report`, `/blog-comments/{id}/report`, `/avatars/{uid}/report`, `/covers-h/{uid}/report`, `/covers-v/{uid}/report` | 举报，JSON `token`, `reason` |
 | POST | `/api/moderation/{video,blog,video-comment,blog-comment,danmaku,avatar,cover,cover-h,cover-v}/{id}/appeal` | 对审核结果申诉，常见 `token`，部分页面也传 `reason` |
 | GET | `/api/moderation/logs`, `/api/moderation/logs/unread-count` | 审核通知，列表查询带 `token`, `offset`, `num`, `audit_type`, `action`, `is_read` |
+
+`client.moderation` 的审核队列与决定方法按官网前端路由、参数和响应列表键建模。当前可用账号不具备审核员权限，队列读取实测返回 HTTP 403 `not_reviewer`，所以成功队列响应及批准、驳回操作均未实测。审核通知日志和未读计数的认证态只读响应已确认。队列与决定方法的字段仍以官网前端观察为依据，服务端成功响应尚待审核员账号验证。
+
 | GET/PATCH | `/api/im/conversations`, `/api/im/conversations/{uid}/messages`, `/api/im/unread-count` | 私信会话列表、会话消息和未读数 |
 | GET/DELETE | `/api/im/messages`, `/api/im/messages/{id}` | 系统消息列表与删除指定消息。删除时 JSON body 含 `token` |
 | GET/PATCH | `/api/im/comment-replies`, `/api/im/comment-replies/unread-count`, `/api/im/comment-replies/{id}/read`, `/api/im/comment-replies/read-all` | 评论回复通知和已读状态 |

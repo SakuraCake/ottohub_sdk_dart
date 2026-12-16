@@ -19,6 +19,7 @@ class _ApiService {
     Map<String, String> headers = const {},
     Object? body,
     bool formEncoded = false,
+    OttohubCancellationToken? cancellationToken,
   }) => client._request<T>(
     method: method,
     path: path,
@@ -28,6 +29,7 @@ class _ApiService {
     headers: headers,
     body: body,
     formEncoded: formEncoded,
+    cancellationToken: cancellationToken,
   );
 
   Future<ApiResponse<ApiPage<T>>> page<T extends ApiObject>({
@@ -40,6 +42,7 @@ class _ApiService {
     Map<String, Object?>? query,
     Map<String, String> headers = const {},
     Object? body,
+    OttohubCancellationToken? cancellationToken,
   }) => call<ApiPage<T>>(
     method: method,
     path: path,
@@ -47,6 +50,7 @@ class _ApiService {
     query: query,
     headers: headers,
     body: body,
+    cancellationToken: cancellationToken,
     decode: (value) {
       final parsingMode = client.options.jsonParsingMode;
       if (value is! Map && parsingMode == JsonParsingMode.strict) {
@@ -134,6 +138,7 @@ class _ApiService {
     Map<String, String> headers = const {},
     Object? body,
     bool formEncoded = false,
+    OttohubCancellationToken? cancellationToken,
   }) => call<T>(
     method: method,
     path: path,
@@ -142,6 +147,7 @@ class _ApiService {
     headers: headers,
     body: body,
     formEncoded: formEncoded,
+    cancellationToken: cancellationToken,
     decode: (value) =>
         model(asJsonObject(value), parsingMode: client.options.jsonParsingMode),
   );

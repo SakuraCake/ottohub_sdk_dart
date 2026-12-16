@@ -28,6 +28,24 @@ class _TrackedHttpClient extends http.BaseClient {
   void close() => isClosed = true;
 }
 
+String _weekday(int weekday) =>
+    const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][weekday - 1];
+
+String _month(int month) => const [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+][month - 1];
+
 void main() {
   group('OttohubClient', () {
     test('encodes query parameters and maps a typed video page', () async {
@@ -736,6 +754,249 @@ void main() {
     );
 
     test(
+      'records sanitized request errors without masking the API error',
+      () async {
+        final events = <OttohubErrorEvent>[];
+        var handlerCalls = 0;
+        final httpClient = MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'status': 'error',
+              'code': 'error_token',
+              'message': 'The request was denied.',
+            }),
+            401,
+          ),
+        );
+        final client = OttohubClient(
+          options: OttohubOptions(
+            requestTimeout: const Duration(seconds: 2),
+            retryPolicy: const RetryPolicy.none(),
+            httpClient: httpClient,
+            errorLogger: events.add,
+            errorHandler: (_) {
+              handlerCalls++;
+              throw StateError('handler failure');
+            },
+          ),
+        );
+
+        await expectLater(
+          client.raw.request(
+            method: 'GET',
+            path: '/private',
+            query: {'token': 'sensitive-value'},
+          ),
+          throwsA(isA<OttohubApiException>()),
+        );
+
+        expect(events, hasLength(1));
+        expect(events.single.uri.queryParameters['token'], '[REDACTED]');
+        expect(events.single.message, isNot(contains('sensitive-value')));
+        expect(events.single.statusCode, 401);
+        expect(events.single.apiCode, 'error_token');
+        expect(handlerCalls, 1);
+        client.close();
+      },
+    );
+
+    test('redacts credentials embedded in a URI user info section', () {
+      final uri = redactErrorUri(
+        Uri.parse('https://user:password@api.example.test/path?session=secret'),
+      );
+
+      expect(uri.userInfo, 'REDACTED');
+      expect(uri.queryParameters['session'], '[REDACTED]');
+      expect(uri.toString(), isNot(contains('password')));
+    });
+
+    test(
+      'caches GET responses and clears them before a write request',
+      () async {
+        var getRequests = 0;
+        final httpClient = MockClient((request) async {
+          if (request.method == 'GET') {
+            getRequests++;
+            return http.Response(
+              jsonEncode({
+                'status': 'success',
+                'data': {'count': getRequests},
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({'status': 'success', 'data': {}}),
+            200,
+          );
+        });
+        final client = OttohubClient(
+          options: OttohubOptions(
+            requestTimeout: const Duration(seconds: 2),
+            retryPolicy: const RetryPolicy.none(),
+            httpClient: httpClient,
+            responseCache: MemoryOttohubResponseCache(),
+          ),
+        );
+
+        final first = await client.raw.request(method: 'GET', path: '/cached');
+        final second = await client.raw.request(method: 'GET', path: '/cached');
+        expect(first.data, {'count': 1});
+        expect(second.data, {'count': 1});
+        expect(getRequests, 1);
+
+        await client.raw.request(method: 'POST', path: '/mutation');
+        final afterMutation = await client.raw.request(
+          method: 'GET',
+          path: '/cached',
+        );
+
+        expect(afterMutation.data, {'count': 2});
+        expect(getRequests, 2);
+        client.close();
+      },
+    );
+
+    test('does not cache responses with Vary star', () async {
+      var requests = 0;
+      final httpClient = MockClient((_) async {
+        requests++;
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'data': {'count': requests},
+          }),
+          200,
+          headers: {'vary': '*'},
+        );
+      });
+      final client = OttohubClient(
+        options: OttohubOptions(
+          requestTimeout: const Duration(seconds: 2),
+          retryPolicy: const RetryPolicy.none(),
+          httpClient: httpClient,
+          responseCache: MemoryOttohubResponseCache(),
+        ),
+      );
+
+      await client.raw.request(method: 'GET', path: '/vary');
+      await client.raw.request(method: 'GET', path: '/vary');
+
+      expect(requests, 2);
+      client.close();
+    });
+
+    test('cancels a retry delay before sending another attempt', () async {
+      var attempts = 0;
+      final firstAttemptStarted = Completer<void>();
+      final httpClient = MockClient((_) async {
+        attempts++;
+        if (!firstAttemptStarted.isCompleted) firstAttemptStarted.complete();
+        return http.Response('busy', 503, headers: {'retry-after': '10'});
+      });
+      final client = OttohubClient(
+        options: OttohubOptions(
+          requestTimeout: const Duration(seconds: 12),
+          retryPolicy: const RetryPolicy(
+            maxAttempts: 2,
+            retryableStatusCodes: {503},
+          ),
+          httpClient: httpClient,
+        ),
+      );
+      final cancellationToken = OttohubCancellationToken();
+      final request = client.raw.request(
+        method: 'GET',
+        path: '/retry',
+        cancellationToken: cancellationToken,
+      );
+      await firstAttemptStarted.future;
+      cancellationToken.cancel();
+
+      await expectLater(request, throwsA(isA<OttohubCancelledException>()));
+      expect(attempts, 1);
+      client.close();
+    });
+
+    test('honors HTTP-date Retry-After values', () async {
+      var attempts = 0;
+      final now = DateTime.now().toUtc();
+      final retryAt = DateTime.utc(
+        now.year,
+        now.month,
+        now.day,
+        now.hour,
+        now.minute,
+        now.second,
+      ).add(const Duration(seconds: 2));
+      final httpDate =
+          '${_weekday(retryAt.weekday)}, ${retryAt.day.toString().padLeft(2, '0')} '
+          '${_month(retryAt.month)} ${retryAt.year.toString().padLeft(4, '0')} '
+          '${retryAt.hour.toString().padLeft(2, '0')}:'
+          '${retryAt.minute.toString().padLeft(2, '0')}:'
+          '${retryAt.second.toString().padLeft(2, '0')} GMT';
+      final httpClient = MockClient((_) async {
+        attempts++;
+        if (attempts == 1) {
+          return http.Response('busy', 503, headers: {'retry-after': httpDate});
+        }
+        return http.Response(
+          jsonEncode({'status': 'success', 'data': {}}),
+          200,
+        );
+      });
+      final client = OttohubClient(
+        options: OttohubOptions(
+          requestTimeout: const Duration(seconds: 3),
+          retryPolicy: const RetryPolicy(
+            maxAttempts: 2,
+            retryableStatusCodes: {503},
+          ),
+          httpClient: httpClient,
+        ),
+      );
+      final stopwatch = Stopwatch()..start();
+
+      await client.raw.request(method: 'GET', path: '/retry-after-date');
+
+      expect(attempts, 2);
+      expect(stopwatch.elapsed, greaterThan(const Duration(milliseconds: 700)));
+      client.close();
+    });
+
+    test('retries a write only when an idempotency key is supplied', () async {
+      var attempts = 0;
+      final idempotencyHeaders = <String?>[];
+      final httpClient = MockClient((request) async {
+        attempts++;
+        idempotencyHeaders.add(request.headers['idempotency-key']);
+        if (attempts == 1) return http.Response('busy', 503);
+        return http.Response(
+          jsonEncode({'status': 'success', 'data': {}}),
+          200,
+        );
+      });
+      final client = OttohubClient(
+        options: OttohubOptions(
+          requestTimeout: const Duration(seconds: 2),
+          retryPolicy: const RetryPolicy(
+            maxAttempts: 2,
+            retryableStatusCodes: {503},
+            retryUnsafeRequests: true,
+          ),
+          idempotencyKeyProvider: ({required method, required uri}) => 'key-1',
+          httpClient: httpClient,
+        ),
+      );
+
+      await client.raw.request(method: 'POST', path: '/mutation');
+
+      expect(attempts, 2);
+      expect(idempotencyHeaders, ['key-1', 'key-1']);
+      client.close();
+    });
+
+    test(
       'honors Retry-After within the total request timeout budget',
       () async {
         var attempts = 0;
@@ -811,6 +1072,31 @@ void main() {
         throwsA(isA<OttohubTimeoutException>()),
       );
 
+      expect(wasCancelled, isTrue);
+      client.close();
+    });
+
+    test('cancels an upload stream when its token is cancelled', () async {
+      var wasCancelled = false;
+      final sourceListened = Completer<void>();
+      final source = StreamController<List<int>>(
+        onListen: sourceListened.complete,
+        onCancel: () => wasCancelled = true,
+      );
+      final httpClient = MockClient((_) async => http.Response('', 200));
+      final client = OttohubClient(options: optionsFor(httpClient));
+      final cancellationToken = OttohubCancellationToken();
+      final upload = client.uploads.putPresigned(
+        uri: Uri.https('storage.example.test', '/signed-object'),
+        bytes: source.stream,
+        contentLength: 1,
+        contentType: 'application/octet-stream',
+        cancellationToken: cancellationToken,
+      );
+      await sourceListened.future;
+      cancellationToken.cancel();
+
+      await expectLater(upload, throwsA(isA<OttohubCancelledException>()));
       expect(wasCancelled, isTrue);
       client.close();
     });

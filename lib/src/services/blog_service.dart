@@ -11,28 +11,39 @@ class BlogService extends _ApiService {
     int preloadThreshold = 0,
     void Function()? onChanged,
     ApiItemKey<Blog>? itemKey,
-  }) => ApiPager<Blog>(
-    pageSize: pageSize,
-    preloadThreshold: preloadThreshold,
-    onChanged: onChanged,
-    itemKey: itemKey ?? (blog) => blog.id,
-    loader: ({required offset, required limit}) => latest(
-      offset: offset,
-      limit: limit,
-      isGore: isGore,
-    ).then((r) => r.data),
-  );
+  }) {
+    OttohubCancellationToken? activeRequest;
+    return ApiPager<Blog>(
+      pageSize: pageSize,
+      preloadThreshold: preloadThreshold,
+      onChanged: onChanged,
+      cancelInFlight: () => activeRequest?.cancel(),
+      itemKey: itemKey ?? (blog) => blog.id,
+      loader: ({required offset, required limit}) {
+        final cancellationToken = OttohubCancellationToken();
+        activeRequest = cancellationToken;
+        return latest(
+          offset: offset,
+          limit: limit,
+          isGore: isGore,
+          cancellationToken: cancellationToken,
+        ).then((r) => r.data);
+      },
+    );
+  }
 
   Future<ApiResponse<ApiPage<Blog>>> latest({
     int offset = 0,
     int limit = 20,
     int? isGore,
+    OttohubCancellationToken? cancellationToken,
   }) => page(
     method: 'GET',
     path: '/api/blog/latest',
     listKey: 'blog_list',
     model: Blog.new,
     query: tokenQuery({'offset': offset, 'num': limit, 'is_gore': isGore}),
+    cancellationToken: cancellationToken,
   );
 
   Future<ApiResponse<ApiPage<Blog>>> popular({
@@ -224,17 +235,34 @@ class PostService extends _ApiService {
     int preloadThreshold = 0,
     void Function()? onChanged,
     ApiItemKey<Post>? itemKey,
-  }) => ApiPager<Post>(
-    pageSize: pageSize,
-    preloadThreshold: preloadThreshold,
-    onChanged: onChanged,
-    itemKey: itemKey ?? (post) => post.id,
-    loader: ({required offset, required limit}) =>
-        latest(offset: offset, limit: limit).then((r) => r.data),
-  );
+  }) {
+    OttohubCancellationToken? activeRequest;
+    return ApiPager<Post>(
+      pageSize: pageSize,
+      preloadThreshold: preloadThreshold,
+      onChanged: onChanged,
+      cancelInFlight: () => activeRequest?.cancel(),
+      itemKey: itemKey ?? (post) => post.id,
+      loader: ({required offset, required limit}) {
+        final cancellationToken = OttohubCancellationToken();
+        activeRequest = cancellationToken;
+        return latest(
+          offset: offset,
+          limit: limit,
+          cancellationToken: cancellationToken,
+        ).then((r) => r.data);
+      },
+    );
+  }
 
-  Future<ApiResponse<ApiPage<Post>>> latest({int offset = 0, int limit = 20}) =>
-      _list('/api/posts/latest', 'post_list', {'offset': offset, 'num': limit});
+  Future<ApiResponse<ApiPage<Post>>> latest({
+    int offset = 0,
+    int limit = 20,
+    OttohubCancellationToken? cancellationToken,
+  }) => _list('/api/posts/latest', 'post_list', {
+    'offset': offset,
+    'num': limit,
+  }, cancellationToken: cancellationToken);
 
   Future<ApiResponse<ApiPage<Post>>> popular({
     required int timeLimit,
@@ -282,12 +310,14 @@ class PostService extends _ApiService {
   Future<ApiResponse<ApiPage<Post>>> _list(
     String path,
     String listKey,
-    Map<String, Object?> query,
-  ) => page(
+    Map<String, Object?> query, {
+    OttohubCancellationToken? cancellationToken,
+  }) => page(
     method: 'GET',
     path: path,
     listKey: listKey,
     model: Post.new,
     query: query,
+    cancellationToken: cancellationToken,
   );
 }

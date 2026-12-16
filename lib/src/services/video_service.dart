@@ -11,25 +11,39 @@ class VideoService extends _ApiService {
     int preloadThreshold = 0,
     void Function()? onChanged,
     ApiItemKey<Video>? itemKey,
-  }) => ApiPager<Video>(
-    pageSize: pageSize,
-    preloadThreshold: preloadThreshold,
-    onChanged: onChanged,
-    itemKey: itemKey ?? (video) => video.id,
-    loader: ({required offset, required limit}) =>
-        listNew(offset: offset, limit: limit, type: type).then((r) => r.data),
-  );
+  }) {
+    OttohubCancellationToken? activeRequest;
+    return ApiPager<Video>(
+      pageSize: pageSize,
+      preloadThreshold: preloadThreshold,
+      onChanged: onChanged,
+      cancelInFlight: () => activeRequest?.cancel(),
+      itemKey: itemKey ?? (video) => video.id,
+      loader: ({required offset, required limit}) {
+        final cancellationToken = OttohubCancellationToken();
+        activeRequest = cancellationToken;
+        return listNew(
+          offset: offset,
+          limit: limit,
+          type: type,
+          cancellationToken: cancellationToken,
+        ).then((r) => r.data);
+      },
+    );
+  }
 
   Future<ApiResponse<ApiPage<Video>>> listNew({
     int offset = 0,
     int limit = 20,
     int? type,
+    OttohubCancellationToken? cancellationToken,
   }) => page(
     method: 'GET',
     path: '/api/video/new',
     listKey: 'video_list',
     model: Video.new,
     query: {'offset': offset, 'num': limit, 'type': type},
+    cancellationToken: cancellationToken,
   );
 
   Future<ApiResponse<ApiPage<Video>>> popular({

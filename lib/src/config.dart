@@ -1,7 +1,15 @@
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'error_reporting.dart';
+import 'response_cache.dart';
 import 'transport.dart';
+
+/// Creates one idempotency key for an unsafe request before its first attempt.
+typedef OttohubIdempotencyKeyProvider = String? Function({
+  required String method,
+  required Uri uri,
+});
 
 /// Controls validation of API response object and list shapes.
 enum JsonParsingMode {
@@ -83,6 +91,10 @@ class OttohubOptions {
     /// An SDK-managed transport that is closed by [OttohubClient.close].
     OttohubHttpTransport? httpTransport,
     WebSocketConnector? webSocketConnector,
+    this.responseCache,
+    this.errorLogger,
+    this.errorHandler,
+    this.idempotencyKeyProvider,
     this.jsonParsingMode = JsonParsingMode.lenient,
     this.userAgent = 'ottohub_sdk_dart/1.0.0',
   }) : apiBaseUri = apiBaseUri ?? Uri.https('api.ottohub.cn', ''),
@@ -124,6 +136,21 @@ class OttohubOptions {
 
   /// HTTP transport used for API requests and uploads.
   final OttohubHttpTransport httpTransport;
+
+  /// Optional response cache. Only successful, cacheable GET responses use it.
+  final OttohubResponseCache? responseCache;
+
+  /// Optional callback for recording each failed or retryable request attempt.
+  final OttohubErrorLogger? errorLogger;
+
+  /// Optional callback invoked before a request error is rethrown.
+  final OttohubErrorHandler? errorHandler;
+
+  /// Supplies a key when unsafe retries are enabled.
+  ///
+  /// Unsafe requests are retried only when this callback returns a non-empty
+  /// key. The remote endpoint must honor `Idempotency-Key` for deduplication.
+  final OttohubIdempotencyKeyProvider? idempotencyKeyProvider;
 
   /// WebSocket connection factory, replaceable for custom transports.
   final WebSocketConnector webSocketConnector;

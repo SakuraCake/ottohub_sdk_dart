@@ -98,7 +98,24 @@ final result = await client.raw.request(
 );
 ```
 
-HTTP, API, JSON-shape, and timeout failures use `OttohubException` subtypes. `OttohubApiException` includes HTTP status, API error code when available, and decoded response data.
+HTTP, API, JSON-shape, timeout, and cancellation failures use `OttohubException` subtypes. `OttohubApiException` includes HTTP status, API error code when available, and decoded response data. Configure `errorLogger` to synchronously record sanitized failure events and `errorHandler` to run asynchronous application handling before the exception is rethrown. Both receive `OttohubErrorEvent`, which redacts credential-like query parameters and avoids copying response bodies into logs. Exceptions thrown by either callback are isolated from the original request failure.
+
+```dart
+final client = OttohubClient(
+  options: OttohubOptions(
+    requestTimeout: const Duration(seconds: 20),
+    retryPolicy: const RetryPolicy.none(),
+    errorLogger: (event) => appLogger.warning(
+      '${event.method} ${event.uri} failed with ${event.errorType}',
+    ),
+    errorHandler: (event) async {
+      await telemetry.record(event);
+    },
+  ),
+);
+```
+
+Configure `responseCache` to opt into bounded GET response caching. `MemoryOttohubResponseCache` provides an in-memory LRU cache with a configurable maximum age and entry count. Mutating requests clear the cache before they are sent, including requests that later fail or time out. Pass an `OttohubCancellationToken` to raw requests or use `client.withCancellationToken(token, operation)` to cancel typed service calls in that operation.
 
 ## HTTP customization
 

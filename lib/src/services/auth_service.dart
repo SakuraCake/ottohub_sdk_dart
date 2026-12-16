@@ -11,17 +11,26 @@ class AuthService extends _ApiService {
     int preloadThreshold = 0,
     void Function()? onChanged,
     ApiItemKey<User>? itemKey,
-  }) => ApiPager<User>(
-    pageSize: pageSize,
-    preloadThreshold: preloadThreshold,
-    onChanged: onChanged,
-    itemKey: itemKey ?? (user) => user.id,
-    loader: ({required offset, required limit}) => searchUsers(
-      searchTerm: searchTerm,
-      offset: offset,
-      limit: limit,
-    ).then((r) => r.data),
-  );
+  }) {
+    OttohubCancellationToken? activeRequest;
+    return ApiPager<User>(
+      pageSize: pageSize,
+      preloadThreshold: preloadThreshold,
+      onChanged: onChanged,
+      cancelInFlight: () => activeRequest?.cancel(),
+      itemKey: itemKey ?? (user) => user.id,
+      loader: ({required offset, required limit}) {
+        final cancellationToken = OttohubCancellationToken();
+        activeRequest = cancellationToken;
+        return searchUsers(
+          searchTerm: searchTerm,
+          offset: offset,
+          limit: limit,
+          cancellationToken: cancellationToken,
+        ).then((r) => r.data);
+      },
+    );
+  }
 
   /// Logs in and stores the returned token in this client.
   Future<ApiResponse<LoginResult>> login({
@@ -117,12 +126,14 @@ class AuthService extends _ApiService {
     required String searchTerm,
     int offset = 0,
     int limit = 20,
+    OttohubCancellationToken? cancellationToken,
   }) => page(
     method: 'GET',
     path: '/api/user/search',
     listKey: 'user_list',
     model: User.new,
     query: {'search_term': searchTerm, 'offset': offset, 'num': limit},
+    cancellationToken: cancellationToken,
   );
 
   /// Suggests usernames matching [match].

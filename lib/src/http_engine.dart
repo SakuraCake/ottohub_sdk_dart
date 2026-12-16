@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'config.dart';
+import 'cancellation.dart';
+import 'error_reporting.dart';
 import 'exceptions.dart';
 import 'models.dart';
 
@@ -22,50 +24,109 @@ class HttpEngine {
     Map<String, String> headers = const {},
     Object? body,
     bool formEncoded = false,
+    OttohubCancellationToken? cancellationToken,
   }) async {
     final normalizedMethod = method.toUpperCase();
-    final mayRetry = normalizedMethod == 'GET' || normalizedMethod == 'HEAD';
+    final isSafeMethod =
+        normalizedMethod == 'GET' || normalizedMethod == 'HEAD';
+    final policy = options.retryPolicy;
+    final idempotencyKey = !isSafeMethod && policy.retryUnsafeRequests
+        ? options.idempotencyKeyProvider?.call(
+            method: normalizedMethod,
+            uri: redactErrorUri(uri),
+          )
+        : null;
+    final canRetryUnsafe =
+        policy.retryUnsafeRequests &&
+        idempotencyKey != null &&
+        idempotencyKey.isNotEmpty;
+    final mayRetry = isSafeMethod || canRetryUnsafe;
+    final requestHeaders = <String, String>{
+      ...headers,
+      if (canRetryUnsafe) 'Idempotency-Key': idempotencyKey,
+    };
     final encodedBody = _encodeBody(body, formEncoded);
     final stopwatch = Stopwatch()..start();
+    final cache = options.responseCache;
+    final canCache = normalizedMethod == 'GET' && body == null && cache != null;
+    final cacheKey = canCache ? _cacheKey(uri, requestHeaders) : null;
+    final cachedResponse = cacheKey == null ? null : cache!.read(cacheKey);
     var attempt = 0;
 
-    while (true) {
-      final remaining = options.requestTimeout - stopwatch.elapsed;
-      if (remaining <= Duration.zero) _throwTimeout();
-      attempt++;
-
-      late final http.Response response;
-      try {
-        response = await _send(
-          uri: uri,
-          method: normalizedMethod,
-          headers: headers,
-          encodedBody: encodedBody,
-          formEncoded: formEncoded,
-          timeout: remaining,
-        ).timeout(remaining);
-      } on TimeoutException {
-        _throwTimeout();
-      } on http.ClientException catch (error) {
-        if (_canRetry(attempt, mayRetry) &&
-            stopwatch.elapsed < options.requestTimeout) {
-          await _waitBeforeRetry(attempt, const {}, stopwatch);
-          continue;
-        }
-        throw OttohubTransportException('Request failed: $error');
-      } on OttohubException {
-        rethrow;
-      } catch (error) {
-        throw OttohubTransportException('Request failed: $error');
+    try {
+      if (cancellationToken?.isCancelled ?? false) {
+        throw const OttohubCancelledException();
       }
+      // Invalidate before sending a mutation because the server may apply it
+      // even when the response is lost or reports an error.
+      if (normalizedMethod != 'GET') cache?.clear();
+      var response = cachedResponse;
+      if (response == null) {
+        while (true) {
+          if (cancellationToken?.isCancelled ?? false) {
+            throw const OttohubCancelledException();
+          }
+          if (stopwatch.elapsed >= options.requestTimeout) _throwTimeout();
+          attempt++;
 
-      if (_shouldRetryStatus(
-        response.statusCode,
-        attempt: attempt,
-        mayRetry: mayRetry,
-      )) {
-        await _waitBeforeRetry(attempt, response.headers, stopwatch);
-        continue;
+          try {
+            response = await _send(
+              uri: uri,
+              method: normalizedMethod,
+              headers: requestHeaders,
+              encodedBody: encodedBody,
+              formEncoded: formEncoded,
+              timeout: options.requestTimeout - stopwatch.elapsed,
+              cancellationToken: cancellationToken,
+            );
+          } on http.ClientException catch (error, stackTrace) {
+            final shouldRetry = _canRetry(attempt, mayRetry);
+            if (shouldRetry) {
+              await _reportError(
+                method: normalizedMethod,
+                uri: uri,
+                attempt: attempt,
+                willRetry: true,
+                error: OttohubTransportException('Request failed: $error'),
+                stackTrace: stackTrace,
+              );
+              await _waitBeforeRetry(
+                attempt,
+                const {},
+                stopwatch,
+                cancellationToken,
+              );
+              continue;
+            }
+            throw OttohubTransportException('Request failed: $error');
+          }
+
+          if (_shouldRetryStatus(
+            response.statusCode,
+            attempt: attempt,
+            mayRetry: mayRetry,
+          )) {
+            await _reportError(
+              method: normalizedMethod,
+              uri: uri,
+              attempt: attempt,
+              willRetry: true,
+              error: OttohubApiException(
+                statusCode: response.statusCode,
+                message: 'HTTP ${response.statusCode}',
+              ),
+              stackTrace: StackTrace.current,
+            );
+            await _waitBeforeRetry(
+              attempt,
+              response.headers,
+              stopwatch,
+              cancellationToken,
+            );
+            continue;
+          }
+          break;
+        }
       }
 
       final decodedBody = _decodeBody(response.bodyBytes);
@@ -95,21 +156,77 @@ class HttpEngine {
       final data = decodedBody is Map && raw.containsKey('data')
           ? raw['data']
           : decodedBody;
-      try {
-        return ApiResponse<T>(
-          statusCode: response.statusCode,
-          status: apiStatus,
-          data: decode(data),
-          message: message,
-          raw: raw,
-        );
-      } on FormatException catch (error) {
-        throw OttohubFormatException(error.message.toString());
-      } on TypeError catch (error) {
-        throw OttohubFormatException(
-          'The server response does not match the expected JSON types: $error',
-        );
+      final result = ApiResponse<T>(
+        statusCode: response.statusCode,
+        status: apiStatus,
+        data: decode(data),
+        message: message,
+        raw: raw,
+      );
+      if (cachedResponse == null && _isCacheable(response)) {
+        if (cacheKey != null) cache!.write(cacheKey, response);
       }
+      return result;
+    } on FormatException catch (error, stackTrace) {
+      final formatError = OttohubFormatException(error.message.toString());
+      await _reportError(
+        method: normalizedMethod,
+        uri: uri,
+        attempt: attempt,
+        willRetry: false,
+        error: formatError,
+        stackTrace: stackTrace,
+      );
+      throw formatError;
+    } on TypeError catch (error, stackTrace) {
+      final formatError = OttohubFormatException(
+        'The server response does not match the expected JSON types: $error',
+      );
+      await _reportError(
+        method: normalizedMethod,
+        uri: uri,
+        attempt: attempt,
+        willRetry: false,
+        error: formatError,
+        stackTrace: stackTrace,
+      );
+      throw formatError;
+    } on OttohubException catch (error, stackTrace) {
+      await _reportError(
+        method: normalizedMethod,
+        uri: uri,
+        attempt: attempt,
+        willRetry: false,
+        error: error,
+        stackTrace: stackTrace,
+      );
+      rethrow;
+    } on TimeoutException catch (error, stackTrace) {
+      final timeoutError = OttohubTimeoutException(
+        'Request timed out after ${options.requestTimeout}.',
+      );
+      await _reportError(
+        method: normalizedMethod,
+        uri: uri,
+        attempt: attempt,
+        willRetry: false,
+        error: timeoutError,
+        stackTrace: stackTrace,
+      );
+      throw timeoutError;
+    } catch (error, stackTrace) {
+      final transportError = OttohubTransportException(
+        'Request failed: $error',
+      );
+      await _reportError(
+        method: normalizedMethod,
+        uri: uri,
+        attempt: attempt,
+        willRetry: false,
+        error: transportError,
+        stackTrace: stackTrace,
+      );
+      throw transportError;
     }
   }
 
@@ -119,23 +236,35 @@ class HttpEngine {
     required int contentLength,
     required String contentType,
     Map<String, String> headers = const {},
+    OttohubCancellationToken? cancellationToken,
   }) async {
-    final request = http.StreamedRequest('PUT', uri)
-      ..contentLength = contentLength
-      ..headers.addAll(headers)
-      ..headers.putIfAbsent('Content-Type', () => contentType);
+    final abortTrigger = Completer<void>();
+    cancellationToken?.whenCancelled.then((_) => _abort(abortTrigger));
+    final request =
+        http.AbortableStreamedRequest(
+            'PUT',
+            uri,
+            abortTrigger: abortTrigger.future,
+          )
+          ..contentLength = contentLength
+          ..headers.addAll(headers)
+          ..headers.putIfAbsent('Content-Type', () => contentType);
     final stopwatch = Stopwatch()..start();
     final iterator = StreamIterator<List<int>>(bytes);
 
-    try {
+    Future<http.Response> sendAndRead() async {
       final sendFuture = options.httpTransport.send(request);
-      while (await iterator.moveNext().timeout(_remaining(stopwatch))) {
+      while (await iterator.moveNext().timeout(
+        _remaining(stopwatch, options.requestTimeout),
+      )) {
         request.sink.add(iterator.current);
       }
       await request.sink.close();
-      final response = await sendFuture.timeout(_remaining(stopwatch));
+      final response = await sendFuture.timeout(
+        _remaining(stopwatch, options.requestTimeout),
+      );
       final body = await response.stream.toBytes().timeout(
-        _remaining(stopwatch),
+        _remaining(stopwatch, options.requestTimeout),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw OttohubApiException(
@@ -151,18 +280,88 @@ class HttpEngine {
         request: response.request,
         reasonPhrase: response.reasonPhrase,
       );
-    } on TimeoutException {
+    }
+
+    try {
+      if (cancellationToken?.isCancelled ?? false) {
+        throw const OttohubCancelledException();
+      }
+      final response = cancellationToken == null
+          ? await sendAndRead()
+          : await Future.any([
+              sendAndRead(),
+              cancellationToken.whenCancelled.then<http.Response>((_) {
+                throw const OttohubCancelledException();
+              }),
+            ]);
+      options.responseCache?.clear();
+      return response;
+    } on TimeoutException catch (_, stackTrace) {
+      _abort(abortTrigger);
       await iterator.cancel();
-      await request.sink.close();
-      throw OttohubTimeoutException(
+      _closeRequestSink(request);
+      final timeoutError = OttohubTimeoutException(
         'Upload timed out after ${options.requestTimeout}.',
       );
-    } on OttohubException {
-      rethrow;
-    } catch (error) {
+      await _reportError(
+        method: 'PUT',
+        uri: uri,
+        attempt: 1,
+        willRetry: false,
+        error: timeoutError,
+        stackTrace: stackTrace,
+      );
+      throw timeoutError;
+    } on OttohubTimeoutException catch (error, stackTrace) {
+      _abort(abortTrigger);
       await iterator.cancel();
-      await request.sink.close();
-      throw OttohubTransportException('Upload failed: $error');
+      _closeRequestSink(request);
+      await _reportError(
+        method: 'PUT',
+        uri: uri,
+        attempt: 1,
+        willRetry: false,
+        error: error,
+        stackTrace: stackTrace,
+      );
+      rethrow;
+    } on OttohubCancelledException catch (error, stackTrace) {
+      _abort(abortTrigger);
+      await iterator.cancel();
+      _closeRequestSink(request);
+      await _reportError(
+        method: 'PUT',
+        uri: uri,
+        attempt: 1,
+        willRetry: false,
+        error: error,
+        stackTrace: stackTrace,
+      );
+      rethrow;
+    } on OttohubException catch (error, stackTrace) {
+      await _reportError(
+        method: 'PUT',
+        uri: uri,
+        attempt: 1,
+        willRetry: false,
+        error: error,
+        stackTrace: stackTrace,
+      );
+      rethrow;
+    } catch (error, stackTrace) {
+      _abort(abortTrigger);
+      await iterator.cancel();
+      _closeRequestSink(request);
+      final transportError = OttohubTransportException('Upload failed: $error');
+      await _reportError(
+        method: 'PUT',
+        uri: uri,
+        attempt: 1,
+        willRetry: false,
+        error: transportError,
+        stackTrace: stackTrace,
+      );
+      throw transportError;
     }
   }
 
@@ -173,8 +372,15 @@ class HttpEngine {
     required String? encodedBody,
     required bool formEncoded,
     required Duration timeout,
+    OttohubCancellationToken? cancellationToken,
   }) async {
+    if (cancellationToken?.isCancelled ?? false) {
+      throw const OttohubCancelledException();
+    }
     final abortTrigger = Completer<void>();
+    cancellationToken?.whenCancelled.then((_) {
+      if (!abortTrigger.isCompleted) abortTrigger.complete();
+    });
     final request = http.AbortableRequest(
       method,
       uri,
@@ -195,11 +401,14 @@ class HttpEngine {
         ..body = encodedBody;
     }
 
-    try {
+    final stopwatch = Stopwatch()..start();
+    Future<http.Response> sendAndRead() async {
       final streamed = await options.httpTransport
           .send(request)
-          .timeout(timeout);
-      final bytes = await streamed.stream.toBytes().timeout(timeout);
+          .timeout(_remaining(stopwatch, timeout));
+      final bytes = await streamed.stream.toBytes().timeout(
+        _remaining(stopwatch, timeout),
+      );
       return http.Response.bytes(
         bytes,
         streamed.statusCode,
@@ -207,7 +416,20 @@ class HttpEngine {
         request: streamed.request,
         reasonPhrase: streamed.reasonPhrase,
       );
+    }
+
+    try {
+      if (cancellationToken == null) return await sendAndRead();
+      return await Future.any([
+        sendAndRead(),
+        cancellationToken.whenCancelled.then<http.Response>((_) {
+          throw const OttohubCancelledException();
+        }),
+      ]);
     } on TimeoutException {
+      if (!abortTrigger.isCompleted) abortTrigger.complete();
+      rethrow;
+    } on OttohubCancelledException {
       if (!abortTrigger.isCompleted) abortTrigger.complete();
       rethrow;
     }
@@ -246,14 +468,7 @@ class HttpEngine {
 
   bool _canRetry(int attempt, bool mayRetry) {
     final policy = options.retryPolicy;
-    return attempt < policy.maxAttempts &&
-        (mayRetry || policy.retryUnsafeRequests);
-  }
-
-  Duration _remaining(Stopwatch stopwatch) {
-    final remaining = options.requestTimeout - stopwatch.elapsed;
-    if (remaining <= Duration.zero) _throwTimeout();
-    return remaining;
+    return attempt < policy.maxAttempts && mayRetry;
   }
 
   Duration _retryAfter(Map<String, String> headers) {
@@ -264,24 +479,207 @@ class HttpEngine {
         )
         .value;
     final seconds = int.tryParse(value.trim());
-    if (seconds == null || seconds <= 0) return Duration.zero;
-    return Duration(seconds: seconds);
+    if (seconds != null) {
+      return seconds <= 0 ? Duration.zero : Duration(seconds: seconds);
+    }
+    final retryAt = _parseHttpDate(value.trim());
+    if (retryAt == null) return Duration.zero;
+    final delay = retryAt.difference(DateTime.now().toUtc());
+    return delay.isNegative ? Duration.zero : delay;
+  }
+
+  Duration _remaining(Stopwatch stopwatch, Duration timeout) {
+    final remaining = timeout - stopwatch.elapsed;
+    if (remaining <= Duration.zero) _throwTimeout();
+    return remaining;
+  }
+
+  DateTime? _parseHttpDate(String value) {
+    const months = {
+      'jan': 1,
+      'feb': 2,
+      'mar': 3,
+      'apr': 4,
+      'may': 5,
+      'jun': 6,
+      'jul': 7,
+      'aug': 8,
+      'sep': 9,
+      'oct': 10,
+      'nov': 11,
+      'dec': 12,
+    };
+    final fixed = RegExp(
+      r'^[A-Za-z]{3}, (\d{2}) ([A-Za-z]{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$',
+    ).firstMatch(value);
+    final obsolete = RegExp(
+      r'^[A-Za-z]+, (\d{2})-([A-Za-z]{3})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT$',
+    ).firstMatch(value);
+    final asctime = RegExp(
+      r'^[A-Za-z]{3} ([A-Za-z]{3})\s+(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$',
+    ).firstMatch(value);
+
+    late final int year;
+    late final int? month;
+    late final int day;
+    late final int hour;
+    late final int minute;
+    late final int second;
+    if (fixed != null) {
+      day = int.parse(fixed[1]!);
+      month = months[fixed[2]!.toLowerCase()];
+      year = int.parse(fixed[3]!);
+      hour = int.parse(fixed[4]!);
+      minute = int.parse(fixed[5]!);
+      second = int.parse(fixed[6]!);
+    } else if (obsolete != null) {
+      day = int.parse(obsolete[1]!);
+      month = months[obsolete[2]!.toLowerCase()];
+      final shortYear = int.parse(obsolete[3]!);
+      final currentYear = DateTime.now().toUtc().year;
+      final candidateYear = (currentYear ~/ 100) * 100 + shortYear;
+      year = candidateYear > currentYear + 50
+          ? candidateYear - 100
+          : candidateYear;
+      hour = int.parse(obsolete[4]!);
+      minute = int.parse(obsolete[5]!);
+      second = int.parse(obsolete[6]!);
+    } else if (asctime != null) {
+      month = months[asctime[1]!.toLowerCase()];
+      day = int.parse(asctime[2]!);
+      hour = int.parse(asctime[3]!);
+      minute = int.parse(asctime[4]!);
+      second = int.parse(asctime[5]!);
+      year = int.parse(asctime[6]!);
+    } else {
+      return null;
+    }
+
+    if (month == null) return null;
+    final date = DateTime.utc(year, month, day, hour, minute, second);
+    if (date.year != year ||
+        date.month != month ||
+        date.day != day ||
+        date.hour != hour ||
+        date.minute != minute ||
+        date.second != second) {
+      return null;
+    }
+    return date;
+  }
+
+  void _abort(Completer<void> abortTrigger) {
+    if (!abortTrigger.isCompleted) abortTrigger.complete();
+  }
+
+  void _closeRequestSink(http.AbortableStreamedRequest request) {
+    try {
+      request.sink.close();
+    } catch (_) {
+      // Closing an already aborted sink should not mask the request result.
+    }
+  }
+
+  String _cacheKey(Uri uri, Map<String, String> headers) {
+    final normalizedHeaders = headers.entries.toList()
+      ..sort(
+        (left, right) =>
+            left.key.toLowerCase().compareTo(right.key.toLowerCase()),
+      );
+    return jsonEncode([
+      uri.toString(),
+      for (final entry in normalizedHeaders)
+        [entry.key.toLowerCase(), entry.value],
+    ]);
+  }
+
+  bool _isCacheable(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) return false;
+    final cacheControl = response.headers['cache-control']?.toLowerCase() ?? '';
+    if (response.headers['vary']?.trim() == '*') return false;
+    return !cacheControl.split(',').any((directive) {
+      final normalized = directive.trim();
+      return normalized == 'no-store' || normalized == 'no-cache';
+    });
+  }
+
+  Future<void> _reportError({
+    required String method,
+    required Uri uri,
+    required int attempt,
+    required bool willRetry,
+    required OttohubException error,
+    required StackTrace stackTrace,
+  }) async {
+    final event = OttohubErrorEvent(
+      method: method,
+      uri: redactErrorUri(uri),
+      attempt: attempt,
+      willRetry: willRetry,
+      errorType: error.runtimeType.toString(),
+      message: _safeErrorMessage(error, uri),
+      statusCode: error is OttohubApiException ? error.statusCode : null,
+      apiCode: error is OttohubApiException ? error.apiCode : null,
+      stackTrace: stackTrace,
+    );
+    try {
+      options.errorLogger?.call(event);
+    } catch (_) {
+      // Logging failures must not replace the request error.
+    }
+    try {
+      await options.errorHandler?.call(event);
+    } catch (_) {
+      // Handler failures must not replace the request error.
+    }
+  }
+
+  String _safeErrorMessage(OttohubException error, Uri uri) {
+    if (error is OttohubApiException) {
+      return 'HTTP ${error.statusCode} API response error.';
+    }
+    return error.message.replaceAll(
+      uri.toString(),
+      redactErrorUri(uri).toString(),
+    );
   }
 
   Future<void> _waitBeforeRetry(
     int attempt,
     Map<String, String> responseHeaders,
     Stopwatch stopwatch,
+    OttohubCancellationToken? cancellationToken,
   ) async {
     final policyDelay = options.retryPolicy.delayForAttempt(attempt);
     final retryAfter = _retryAfter(responseHeaders);
     final delay = retryAfter > policyDelay ? retryAfter : policyDelay;
-    final remaining = _remaining(stopwatch);
+    final remaining = _remaining(stopwatch, options.requestTimeout);
     if (delay >= remaining) {
-      await Future<void>.delayed(remaining);
+      await _delayOrCancel(remaining, cancellationToken);
       _throwTimeout();
     }
-    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    if (delay > Duration.zero) {
+      await _delayOrCancel(delay, cancellationToken);
+    }
+    if (cancellationToken?.isCancelled ?? false) {
+      throw const OttohubCancelledException();
+    }
+  }
+
+  Future<void> _delayOrCancel(
+    Duration delay,
+    OttohubCancellationToken? cancellationToken,
+  ) async {
+    if (cancellationToken == null) {
+      await Future<void>.delayed(delay);
+      return;
+    }
+    await Future.any<void>([
+      Future<void>.delayed(delay),
+      cancellationToken.whenCancelled.then<void>(
+        (_) => throw const OttohubCancelledException(),
+      ),
+    ]);
   }
 
   Never _throwTimeout() => throw OttohubTimeoutException(

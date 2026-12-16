@@ -212,6 +212,29 @@ void main() {
       expect(requests, 1);
     });
 
+    test(
+      'refresh and dispose call the active request cancellation hook',
+      () async {
+        final pendingPage = Completer<ApiPage<int>>();
+        var cancellations = 0;
+        final pager = ApiPager<int>(
+          loader: ({required offset, required limit}) => pendingPage.future,
+          cancelInFlight: () => cancellations++,
+        );
+
+        final firstLoad = pager.loadNextPage();
+        await Future<void>.delayed(Duration.zero);
+        final refresh = pager.refresh();
+        await Future<void>.delayed(Duration.zero);
+        pager.dispose();
+        pendingPage.complete(const ApiPage<int>(items: [1]));
+        await Future.wait([firstLoad, refresh]);
+
+        expect(cancellations, 2);
+        expect(pager.items, isEmpty);
+      },
+    );
+
     test('page-number pager exposes disposal', () async {
       final pager = ApiPageNumberPager<int>(
         loader: ({required page, required limit}) async =>

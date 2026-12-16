@@ -13,19 +13,28 @@ class ChannelService extends _ApiService {
     int preloadThreshold = 0,
     void Function()? onChanged,
     ApiItemKey<Channel>? itemKey,
-  }) => ApiPageNumberPager<Channel>(
-    pageSize: pageSize,
-    preloadThreshold: preloadThreshold,
-    onChanged: onChanged,
-    itemKey: itemKey ?? (channel) => channel.id,
-    loader: ({required page, required limit}) => list(
-      pageNumber: page,
-      pageSize: limit,
-      sort: sort,
-      order: order,
-      keyword: keyword,
-    ).then((r) => r.data),
-  );
+  }) {
+    OttohubCancellationToken? activeRequest;
+    return ApiPageNumberPager<Channel>(
+      pageSize: pageSize,
+      preloadThreshold: preloadThreshold,
+      onChanged: onChanged,
+      cancelInFlight: () => activeRequest?.cancel(),
+      itemKey: itemKey ?? (channel) => channel.id,
+      loader: ({required page, required limit}) {
+        final cancellationToken = OttohubCancellationToken();
+        activeRequest = cancellationToken;
+        return list(
+          pageNumber: page,
+          pageSize: limit,
+          sort: sort,
+          order: order,
+          keyword: keyword,
+          cancellationToken: cancellationToken,
+        ).then((r) => r.data);
+      },
+    );
+  }
 
   Future<ApiResponse<ApiPage<Channel>>> list({
     int pageNumber = 1,
@@ -33,6 +42,7 @@ class ChannelService extends _ApiService {
     String? sort,
     String? order,
     String? keyword,
+    OttohubCancellationToken? cancellationToken,
   }) => page(
     method: 'GET',
     path: '/api/channel',
@@ -45,6 +55,7 @@ class ChannelService extends _ApiService {
       'order': order,
       'keyword': keyword,
     },
+    cancellationToken: cancellationToken,
   );
 
   Future<ApiResponse<ApiPage<Channel>>> search({

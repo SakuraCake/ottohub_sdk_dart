@@ -147,6 +147,7 @@ class UploadService extends _ApiService {
     required int contentLength,
     required String contentType,
     Map<String, String> headers = const {},
+    OttohubCancellationToken? cancellationToken,
   }) async {
     await client._upload(
       uri: uri,
@@ -154,6 +155,7 @@ class UploadService extends _ApiService {
       contentLength: contentLength,
       contentType: contentType,
       headers: headers,
+      cancellationToken: cancellationToken,
     );
   }
 
@@ -163,12 +165,14 @@ class UploadService extends _ApiService {
     required List<int> bytes,
     required String contentType,
     Map<String, String> headers = const {},
+    OttohubCancellationToken? cancellationToken,
   }) => putPresigned(
     uri: uri,
     bytes: Stream<List<int>>.value(bytes),
     contentLength: bytes.length,
     contentType: contentType,
     headers: headers,
+    cancellationToken: cancellationToken,
   );
 
   Future<ApiResponse<ApiObject>> completeVideoMultipart(JsonObject fields) =>

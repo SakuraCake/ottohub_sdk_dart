@@ -11,28 +11,39 @@ class SeigaService extends _ApiService {
     int preloadThreshold = 0,
     void Function()? onChanged,
     ApiItemKey<Seiga>? itemKey,
-  }) => ApiPager<Seiga>(
-    pageSize: pageSize,
-    preloadThreshold: preloadThreshold,
-    onChanged: onChanged,
-    itemKey: itemKey ?? (seiga) => seiga.id,
-    loader: ({required offset, required limit}) => latest(
-      offset: offset,
-      limit: limit,
-      isGore: isGore,
-    ).then((r) => r.data),
-  );
+  }) {
+    OttohubCancellationToken? activeRequest;
+    return ApiPager<Seiga>(
+      pageSize: pageSize,
+      preloadThreshold: preloadThreshold,
+      onChanged: onChanged,
+      cancelInFlight: () => activeRequest?.cancel(),
+      itemKey: itemKey ?? (seiga) => seiga.id,
+      loader: ({required offset, required limit}) {
+        final cancellationToken = OttohubCancellationToken();
+        activeRequest = cancellationToken;
+        return latest(
+          offset: offset,
+          limit: limit,
+          isGore: isGore,
+          cancellationToken: cancellationToken,
+        ).then((r) => r.data);
+      },
+    );
+  }
 
   Future<ApiResponse<ApiPage<Seiga>>> latest({
     int offset = 0,
     int limit = 20,
     int? isGore,
+    OttohubCancellationToken? cancellationToken,
   }) => page(
     method: 'GET',
     path: '/api/seiga/new',
     listKey: 'seiga_list',
     model: Seiga.new,
     query: tokenQuery({'offset': offset, 'num': limit, 'is_gore': isGore}),
+    cancellationToken: cancellationToken,
   );
 
   Future<ApiResponse<Seiga>> detail(String seigaId) => object(

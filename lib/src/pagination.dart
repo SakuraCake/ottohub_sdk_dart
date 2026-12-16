@@ -23,6 +23,7 @@ class ApiPager<T> {
     this.initialOffset = 0,
     this.preloadThreshold = 0,
     this.onChanged,
+    this.cancelInFlight,
     this.hasMoreWhen,
     this.itemKey,
   }) : assert(pageSize > 0),
@@ -62,6 +63,9 @@ class ApiPager<T> {
 
   /// Called when loading state or results change.
   final void Function()? onChanged;
+
+  /// Cancels the active loader request during refresh or disposal.
+  final void Function()? cancelInFlight;
 
   /// Overrides the default short-page or total-count end detection.
   final ApiHasMore<T>? hasMoreWhen;
@@ -149,6 +153,7 @@ class ApiPager<T> {
   /// Clears accumulated state and loads the first page again.
   Future<void> refresh() {
     if (_isDisposed) return Future<void>.value();
+    _cancelInFlight();
     _generation++;
     _inFlight = null;
     _items.clear();
@@ -168,11 +173,20 @@ class ApiPager<T> {
   /// support depends on the transport used by that loader.
   void dispose() {
     if (_isDisposed) return;
+    _cancelInFlight();
     _isDisposed = true;
     _generation++;
     _inFlight = null;
     _isLoading = false;
     onChanged?.call();
+  }
+
+  void _cancelInFlight() {
+    try {
+      cancelInFlight?.call();
+    } catch (_) {
+      // A cancellation callback must not prevent pager state from updating.
+    }
   }
 
   Future<void> _loadPage(int generation, int offset) async {
@@ -213,6 +227,7 @@ class ApiPageNumberPager<T> {
     this.initialPage = 1,
     this.preloadThreshold = 0,
     this.onChanged,
+    this.cancelInFlight,
     this.hasMoreWhen,
     this.itemKey,
   }) : assert(pageSize > 0),
@@ -224,6 +239,7 @@ class ApiPageNumberPager<T> {
          pageSize: pageSize,
          preloadThreshold: preloadThreshold,
          onChanged: onChanged,
+         cancelInFlight: cancelInFlight,
          hasMoreWhen: hasMoreWhen,
          itemKey: itemKey,
        ) {
@@ -260,6 +276,9 @@ class ApiPageNumberPager<T> {
 
   /// Called when loading state or results change.
   final void Function()? onChanged;
+
+  /// Cancels the active loader request during refresh or disposal.
+  final void Function()? cancelInFlight;
 
   /// Overrides the default short-page or total-count end detection.
   final ApiHasMore<T>? hasMoreWhen;
@@ -352,6 +371,7 @@ class ApiCursorPager<T, C> {
     this.initialCursor,
     this.preloadThreshold = 0,
     this.onChanged,
+    this.cancelInFlight,
     this.itemKey,
   }) : assert(pageSize > 0),
        assert(preloadThreshold >= 0) {
@@ -381,6 +401,9 @@ class ApiCursorPager<T, C> {
 
   /// Called when loading state or results change.
   final void Function()? onChanged;
+
+  /// Cancels the active loader request during refresh or disposal.
+  final void Function()? cancelInFlight;
 
   /// Enables duplicate removal when a non-null key is returned.
   final ApiItemKey<T>? itemKey;
@@ -462,6 +485,7 @@ class ApiCursorPager<T, C> {
   /// Clears accumulated state and loads the first cursor page again.
   Future<void> refresh() {
     if (_isDisposed) return Future<void>.value();
+    _cancelInFlight();
     _generation++;
     _inFlight = null;
     _items.clear();
@@ -482,11 +506,20 @@ class ApiCursorPager<T, C> {
   /// support depends on the transport used by that loader.
   void dispose() {
     if (_isDisposed) return;
+    _cancelInFlight();
     _isDisposed = true;
     _generation++;
     _inFlight = null;
     _isLoading = false;
     onChanged?.call();
+  }
+
+  void _cancelInFlight() {
+    try {
+      cancelInFlight?.call();
+    } catch (_) {
+      // A cancellation callback must not prevent pager state from updating.
+    }
   }
 
   Future<void> _loadPage(int generation, C? cursor) async {

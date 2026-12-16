@@ -58,11 +58,13 @@ class ChatService extends _ApiService {
     String room, {
     int limit = 50,
     String? beforeId,
+    OttohubCancellationToken? cancellationToken,
   }) => _chatPage(
     '/api/rooms/${Uri.encodeComponent(room)}/messages',
     query: {'limit': limit, 'before_id': beforeId},
     listKey: 'message_list',
     model: ChatMessage.new,
+    cancellationToken: cancellationToken,
   );
 
   /// Creates a cursor pager for room history. The API sends the previous
@@ -77,24 +79,35 @@ class ChatService extends _ApiService {
     int preloadThreshold = 0,
     void Function()? onChanged,
     ApiItemKey<ChatMessage>? itemKey,
-  }) => ApiCursorPager<ChatMessage, String>(
-    pageSize: pageSize,
-    initialCursor: initialCursor,
-    preloadThreshold: preloadThreshold,
-    onChanged: onChanged,
-    itemKey: itemKey ?? (message) => message.id,
-    loader: ({required cursor, required limit}) async {
-      final page = await roomMessages(room, limit: limit, beforeId: cursor);
-      final data = page.data;
-      final nextCursor = data.nextCursor?.toString() ?? cursorFromPage(data);
-      return ApiCursorPage<ChatMessage, String>(
-        items: data.items,
-        hasMore: data.hasMore ?? nextCursor != null,
-        nextCursor: nextCursor,
-        totalCount: data.totalCount,
-      );
-    },
-  );
+  }) {
+    OttohubCancellationToken? activeRequest;
+    return ApiCursorPager<ChatMessage, String>(
+      pageSize: pageSize,
+      initialCursor: initialCursor,
+      preloadThreshold: preloadThreshold,
+      onChanged: onChanged,
+      cancelInFlight: () => activeRequest?.cancel(),
+      itemKey: itemKey ?? (message) => message.id,
+      loader: ({required cursor, required limit}) async {
+        final cancellationToken = OttohubCancellationToken();
+        activeRequest = cancellationToken;
+        final page = await roomMessages(
+          room,
+          limit: limit,
+          beforeId: cursor,
+          cancellationToken: cancellationToken,
+        );
+        final data = page.data;
+        final nextCursor = data.nextCursor?.toString() ?? cursorFromPage(data);
+        return ApiCursorPage<ChatMessage, String>(
+          items: data.items,
+          hasMore: data.hasMore ?? nextCursor != null,
+          nextCursor: nextCursor,
+          totalCount: data.totalCount,
+        );
+      },
+    );
+  }
 
   Future<ApiResponse<ApiPage<User>>> matchUsernames({
     required String match,
@@ -185,6 +198,7 @@ class ChatService extends _ApiService {
     Map<String, Object?>? query,
     required String listKey,
     required _ModelDecoder<T> model,
+    OttohubCancellationToken? cancellationToken,
   }) => page(
     method: 'GET',
     path: path,
@@ -193,6 +207,7 @@ class ChatService extends _ApiService {
     model: model,
     query: query,
     headers: _authHeaders,
+    cancellationToken: cancellationToken,
   );
 
   Future<ApiResponse<ApiObject>> _chatObject(

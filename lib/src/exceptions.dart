@@ -1,3 +1,5 @@
+import 'cancellation.dart';
+
 /// Base class for SDK request and response failures.
 sealed class OttohubException implements Exception {
   /// Creates an exception with a readable message.
@@ -46,4 +48,10 @@ class OttohubTransportException extends OttohubException {
 class OttohubTimeoutException extends OttohubException {
   /// Creates a timeout exception.
   const OttohubTimeoutException(super.message);
+}
+
+/// A request was cancelled through an [OttohubCancellationToken].
+class OttohubCancelledException extends OttohubException {
+  /// Creates a cancellation exception.
+  const OttohubCancelledException([super.message = 'Request was cancelled.']);
 }

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'config.dart';
+import 'cancellation.dart';
 import 'http_engine.dart';
 import 'markdown_text.dart';
 import 'models.dart';
@@ -25,6 +27,8 @@ part 'services/chat_service.dart';
 part 'services/system_service.dart';
 part 'services/collection_service.dart';
 part 'services/live_service.dart';
+
+const _cancellationZoneKey = Object();
 
 /// Cross-platform client for OTTOhub REST and chat APIs.
 class OttohubClient {
@@ -136,8 +140,12 @@ class OttohubClient {
     Map<String, String> headers = const {},
     Object? body,
     bool formEncoded = false,
+    OttohubCancellationToken? cancellationToken,
   }) {
     if (_closed) throw StateError('OttohubClient is closed.');
+    final activeCancellationToken =
+        cancellationToken ??
+        Zone.current[_cancellationZoneKey] as OttohubCancellationToken?;
     final base = switch (host) {
       ApiHost.main => options.apiBaseUri,
       ApiHost.chat => options.chatBaseUri,
@@ -152,8 +160,21 @@ class OttohubClient {
       headers: headers,
       body: body,
       formEncoded: formEncoded,
+      cancellationToken: activeCancellationToken,
     );
   }
+
+  /// Runs typed service calls inside a cancellation scope.
+  ///
+  /// Every SDK HTTP request started by [operation] uses [cancellationToken],
+  /// including methods that do not expose a token parameter directly.
+  Future<T> withCancellationToken<T>(
+    OttohubCancellationToken cancellationToken,
+    Future<T> Function() operation,
+  ) => runZoned(
+    operation,
+    zoneValues: {_cancellationZoneKey: cancellationToken},
+  );
 
   Uri _buildUri(Uri base, String path, Map<String, Object?>? query) {
     final normalized = path.startsWith('/') ? path : '/$path';
@@ -173,14 +194,19 @@ class OttohubClient {
     required int contentLength,
     required String contentType,
     Map<String, String> headers = const {},
+    OttohubCancellationToken? cancellationToken,
   }) {
     if (_closed) throw StateError('OttohubClient is closed.');
+    final activeCancellationToken =
+        cancellationToken ??
+        Zone.current[_cancellationZoneKey] as OttohubCancellationToken?;
     return _engine.upload(
       uri: uri,
       bytes: bytes,
       contentLength: contentLength,
       contentType: contentType,
       headers: headers,
+      cancellationToken: activeCancellationToken,
     );
   }
 }
@@ -203,6 +229,7 @@ class RawApi {
     Map<String, String> headers = const {},
     Object? body,
     bool formEncoded = false,
+    OttohubCancellationToken? cancellationToken,
   }) => _client._request<Object?>(
     method: method,
     path: path,
@@ -211,6 +238,7 @@ class RawApi {
     headers: headers,
     body: body,
     formEncoded: formEncoded,
+    cancellationToken: cancellationToken,
     decode: (value) => value,
   );
 }
