@@ -29,7 +29,7 @@ for (final video in videos.data.items) {
 client.close();
 ```
 
-The retry policy sets total attempts, transient HTTP status codes, backoff, and whether non-idempotent methods may be retried. Write retries are disabled unless `retryUnsafeRequests` is explicitly enabled. The SDK does not persist credentials. Assign `client.token` or `client.chatToken` after obtaining them, and store them in the application if persistence is needed.
+The request timeout covers sending the request, reading its response, and configured retry delays. Transient HTTP statuses and recognized `package:http` client failures can be retried according to the configured policy. `Retry-After` delta-seconds are honored for retryable responses. Unexpected local errors are surfaced without retrying. The retry policy sets total attempts, transient HTTP status codes, backoff, and whether non-idempotent methods may be retried. Write retries are disabled unless `retryUnsafeRequests` is explicitly enabled. The SDK does not persist credentials. Assign `client.token` or `client.chatToken` after obtaining them, and store them in the application if persistence is needed.
 
 `OttohubOptions.jsonParsingMode` controls JSON validation. The default `JsonParsingMode.lenient` converts common scalar mismatches such as numeric IDs and skips non-object list entries. Set it to `JsonParsingMode.strict` to reject mismatched typed fields, missing or incorrectly shaped lists, malformed list entries, pagination metadata, and total counts with `OttohubFormatException`.
 
@@ -49,7 +49,7 @@ For Flutter, pass the source to the Markdown widget used by the application. Whe
 
 ## Pagination and infinite loading
 
-Paged service methods accept `offset` and `limit`. `ApiPager` accumulates those pages and exposes immutable `items`, `hasMore`, initial/loading-more states, and `error`. It supports refresh, retry, concurrent-call coalescing, optional stable-key deduplication, custom end detection, and threshold-based `loadIfNeeded()`. A failed request updates `error` and rethrows to the awaiting caller.
+Paged service methods accept `offset` and `limit`. `ApiPager` accumulates those pages and exposes immutable `items`, `hasMore`, initial/loading-more states, and `error`. It supports refresh, retry, concurrent-call coalescing, optional stable-key deduplication, custom end detection, and threshold-based `loadIfNeeded()`. Call `dispose()` when its owning view or search is removed. Disposal invalidates in-flight results and prevents later loads. The underlying request can continue because cancellation is loader-dependent. A failed request updates `error` and rethrows to the awaiting caller.
 
 ```dart
 final videoPager = ApiPager<Video>(
@@ -102,7 +102,7 @@ HTTP, API, JSON-shape, and timeout failures use `OttohubException` subtypes. `Ot
 
 ## HTTP customization
 
-The default transport uses `package:http`. Pass an `http.Client` to customize its behavior, or implement `OttohubHttpTransport` and pass it as `httpTransport`. This transport boundary can adapt Dio, a proxy-aware client, or a test transport without changing service code. Do not pass both options. `OttohubClient.close()` releases the configured transport.
+The default transport uses `package:http`. Pass an `http.Client` to customize its behavior, or implement `OttohubHttpTransport` and pass it as `httpTransport`. This transport boundary can adapt Dio, a proxy-aware client, or a test transport without changing service code. Do not pass both options. `OttohubClient.close()` closes the default client it created and any supplied `OttohubHttpTransport`. A supplied `http.Client` remains caller-owned and must be closed by its creator.
 
 An adapter implements `send(http.BaseRequest)` by forwarding the request body, headers, and URI to the selected client and returns an `http.StreamedResponse`. Implement `close()` to release resources owned by the adapter. A Dio adapter can translate between Dio's request/response streams and these `package:http` types without adding Dio to this package's dependencies. Import `package:http/http.dart` as `http` in a custom transport implementation. WebSocket setup is separately customizable through `webSocketConnector`.
 
@@ -116,6 +116,6 @@ Use `client.chat.exchangeToken()` to exchange the main-site token, then call RES
 
 ## Validation
 
-Run `dart run build_runner build` after changing annotated model fields. Then run `dart analyze` and `dart test` from the package directory. The API survey is in [API_SURVEY.md](API_SURVEY.md).
+Run `dart run build_runner build` after changing annotated model fields. Then run `dart analyze` and `dart test` from the package directory. GitHub Actions runs formatting, generation consistency, analysis, tests, a Dart-to-JavaScript web compilation check, and `dart pub publish --dry-run` for pull requests and release tags. The API survey is in [API_SURVEY.md](API_SURVEY.md).
 
 This package is distributed under the MIT License.

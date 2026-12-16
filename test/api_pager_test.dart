@@ -188,5 +188,54 @@ void main() {
       expect(pager.items, [2]);
       expect(pager.isLoading, isFalse);
     });
+
+    test('dispose ignores in-flight results and rejects later loads', () async {
+      final pendingPage = Completer<ApiPage<int>>();
+      var requests = 0;
+      final pager = ApiPager<int>(
+        loader: ({required offset, required limit}) {
+          requests++;
+          return pendingPage.future;
+        },
+      );
+
+      final load = pager.loadNextPage();
+      await Future<void>.delayed(Duration.zero);
+      pager.dispose();
+      pendingPage.complete(const ApiPage<int>(items: [1]));
+      await load;
+      await pager.refresh();
+
+      expect(pager.isDisposed, isTrue);
+      expect(pager.isLoading, isFalse);
+      expect(pager.items, isEmpty);
+      expect(requests, 1);
+    });
+
+    test('page-number pager exposes disposal', () async {
+      final pager = ApiPageNumberPager<int>(
+        loader: ({required page, required limit}) async =>
+            const ApiPage<int>(items: [1]),
+      );
+
+      pager.dispose();
+      await pager.loadNextPage();
+
+      expect(pager.isDisposed, isTrue);
+      expect(pager.items, isEmpty);
+    });
+
+    test('cursor pager exposes disposal', () async {
+      final pager = ApiCursorPager<int, String>(
+        loader: ({required cursor, required limit}) async =>
+            const ApiCursorPage<int, String>(items: [], hasMore: false),
+      );
+
+      pager.dispose();
+      await pager.loadNextPage();
+
+      expect(pager.isDisposed, isTrue);
+      expect(pager.items, isEmpty);
+    });
   });
 }

@@ -25,56 +25,77 @@ class HttpEngine {
   }) async {
     final normalizedMethod = method.toUpperCase();
     final mayRetry = normalizedMethod == 'GET' || normalizedMethod == 'HEAD';
+    final encodedBody = _encodeBody(body, formEncoded);
+    final stopwatch = Stopwatch()..start();
     var attempt = 0;
 
     while (true) {
+      final remaining = options.requestTimeout - stopwatch.elapsed;
+      if (remaining <= Duration.zero) _throwTimeout();
       attempt++;
+
+      late final http.Response response;
       try {
-        final response = await _send(
+        response = await _send(
           uri: uri,
           method: normalizedMethod,
           headers: headers,
-          body: body,
+          encodedBody: encodedBody,
           formEncoded: formEncoded,
-        );
-
-        if (_shouldRetryStatus(
-          response.statusCode,
-          attempt: attempt,
-          mayRetry: mayRetry,
-        )) {
-          await _waitBeforeRetry(attempt);
+          timeout: remaining,
+        ).timeout(remaining);
+      } on TimeoutException {
+        _throwTimeout();
+      } on http.ClientException catch (error) {
+        if (_canRetry(attempt, mayRetry) &&
+            stopwatch.elapsed < options.requestTimeout) {
+          await _waitBeforeRetry(attempt, const {}, stopwatch);
           continue;
         }
+        throw OttohubTransportException('Request failed: $error');
+      } on OttohubException {
+        rethrow;
+      } catch (error) {
+        throw OttohubTransportException('Request failed: $error');
+      }
 
-        final decodedBody = _decodeBody(response.bodyBytes);
-        final raw = decodedBody is Map
-            ? asJsonObject(decodedBody)
-            : <String, Object?>{'value': decodedBody};
-        final apiStatus = raw['status']?.toString();
-        final message = raw['message']?.toString();
+      if (_shouldRetryStatus(
+        response.statusCode,
+        attempt: attempt,
+        mayRetry: mayRetry,
+      )) {
+        await _waitBeforeRetry(attempt, response.headers, stopwatch);
+        continue;
+      }
 
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw OttohubApiException(
-            statusCode: response.statusCode,
-            apiCode: _errorCode(raw),
-            message: message ?? 'HTTP ${response.statusCode}',
-            response: decodedBody,
-          );
-        }
-        if (apiStatus == 'error' || raw['error'] != null) {
-          throw OttohubApiException(
-            statusCode: response.statusCode,
-            apiCode: _errorCode(raw),
-            message:
-                message ?? raw['error']?.toString() ?? 'API request failed.',
-            response: decodedBody,
-          );
-        }
+      final decodedBody = _decodeBody(response.bodyBytes);
+      final raw = decodedBody is Map
+          ? asJsonObject(decodedBody)
+          : <String, Object?>{'value': decodedBody};
+      final apiStatus = raw['status']?.toString();
+      final message = raw['message']?.toString();
 
-        final data = decodedBody is Map && raw.containsKey('data')
-            ? raw['data']
-            : decodedBody;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw OttohubApiException(
+          statusCode: response.statusCode,
+          apiCode: _errorCode(raw),
+          message: message ?? 'HTTP ${response.statusCode}',
+          response: decodedBody,
+        );
+      }
+      if (apiStatus == 'error' || raw['error'] != null) {
+        throw OttohubApiException(
+          statusCode: response.statusCode,
+          apiCode: _errorCode(raw),
+          message: message ?? raw['error']?.toString() ?? 'API request failed.',
+          response: decodedBody,
+        );
+      }
+
+      final data = decodedBody is Map && raw.containsKey('data')
+          ? raw['data']
+          : decodedBody;
+      try {
         return ApiResponse<T>(
           statusCode: response.statusCode,
           status: apiStatus,
@@ -82,38 +103,12 @@ class HttpEngine {
           message: message,
           raw: raw,
         );
-      } on OttohubApiException catch (error) {
-        if (_shouldRetryStatus(
-          error.statusCode,
-          attempt: attempt,
-          mayRetry: mayRetry,
-        )) {
-          await _waitBeforeRetry(attempt);
-          continue;
-        }
-        rethrow;
-      } on TimeoutException {
-        if (_canRetry(attempt, mayRetry)) {
-          await _waitBeforeRetry(attempt);
-          continue;
-        }
-        throw OttohubTimeoutException(
-          'Request timed out after ${options.requestTimeout}.',
-        );
       } on FormatException catch (error) {
         throw OttohubFormatException(error.message.toString());
       } on TypeError catch (error) {
         throw OttohubFormatException(
           'The server response does not match the expected JSON types: $error',
         );
-      } on OttohubException {
-        rethrow;
-      } catch (error) {
-        if (_canRetry(attempt, mayRetry)) {
-          await _waitBeforeRetry(attempt);
-          continue;
-        }
-        throw OttohubTransportException('Request failed: $error');
       }
     }
   }
@@ -129,15 +124,18 @@ class HttpEngine {
       ..contentLength = contentLength
       ..headers.addAll(headers)
       ..headers.putIfAbsent('Content-Type', () => contentType);
+    final stopwatch = Stopwatch()..start();
+    final iterator = StreamIterator<List<int>>(bytes);
+
     try {
-      final sendFuture = options.httpTransport
-          .send(request)
-          .timeout(options.requestTimeout);
-      await request.sink.addStream(bytes).timeout(options.requestTimeout);
+      final sendFuture = options.httpTransport.send(request);
+      while (await iterator.moveNext().timeout(_remaining(stopwatch))) {
+        request.sink.add(iterator.current);
+      }
       await request.sink.close();
-      final response = await sendFuture.timeout(options.requestTimeout);
+      final response = await sendFuture.timeout(_remaining(stopwatch));
       final body = await response.stream.toBytes().timeout(
-        options.requestTimeout,
+        _remaining(stopwatch),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw OttohubApiException(
@@ -154,12 +152,16 @@ class HttpEngine {
         reasonPhrase: response.reasonPhrase,
       );
     } on TimeoutException {
+      await iterator.cancel();
+      await request.sink.close();
       throw OttohubTimeoutException(
         'Upload timed out after ${options.requestTimeout}.',
       );
     } on OttohubException {
       rethrow;
     } catch (error) {
+      await iterator.cancel();
+      await request.sink.close();
       throw OttohubTransportException('Upload failed: $error');
     }
   }
@@ -168,42 +170,56 @@ class HttpEngine {
     required Uri uri,
     required String method,
     required Map<String, String> headers,
-    required Object? body,
+    required String? encodedBody,
     required bool formEncoded,
+    required Duration timeout,
   }) async {
-    final request = http.Request(method, uri);
+    final abortTrigger = Completer<void>();
+    final request = http.AbortableRequest(
+      method,
+      uri,
+      abortTrigger: abortTrigger.future,
+    );
     request.headers.addAll(headers);
     request.headers.putIfAbsent('User-Agent', () => options.userAgent);
-    if (body != null) {
-      if (formEncoded) {
-        final fields = (body as Map).map(
-          (key, value) => MapEntry(key.toString(), value.toString()),
-        );
-        request
-          ..headers.putIfAbsent(
-            'Content-Type',
-            () => 'application/x-www-form-urlencoded',
-          )
-          ..bodyFields = fields;
-      } else {
-        request
-          ..headers.putIfAbsent('Content-Type', () => 'application/json')
-          ..body = jsonEncode(body);
-      }
+    if (encodedBody != null) {
+      request
+        ..headers.putIfAbsent(
+          'Content-Type',
+          () =>
+              headers['Content-Type'] ??
+              (formEncoded
+                  ? 'application/x-www-form-urlencoded'
+                  : 'application/json'),
+        )
+        ..body = encodedBody;
     }
-    final streamed = await options.httpTransport
-        .send(request)
-        .timeout(options.requestTimeout);
-    final bytes = await streamed.stream.toBytes().timeout(
-      options.requestTimeout,
+
+    try {
+      final streamed = await options.httpTransport
+          .send(request)
+          .timeout(timeout);
+      final bytes = await streamed.stream.toBytes().timeout(timeout);
+      return http.Response.bytes(
+        bytes,
+        streamed.statusCode,
+        headers: streamed.headers,
+        request: streamed.request,
+        reasonPhrase: streamed.reasonPhrase,
+      );
+    } on TimeoutException {
+      if (!abortTrigger.isCompleted) abortTrigger.complete();
+      rethrow;
+    }
+  }
+
+  String? _encodeBody(Object? body, bool formEncoded) {
+    if (body == null) return null;
+    if (!formEncoded) return jsonEncode(body);
+    final fields = (body as Map).map(
+      (key, value) => MapEntry(key.toString(), value.toString()),
     );
-    return http.Response.bytes(
-      bytes,
-      streamed.statusCode,
-      headers: streamed.headers,
-      request: streamed.request,
-      reasonPhrase: streamed.reasonPhrase,
-    );
+    return Uri(queryParameters: fields).query;
   }
 
   Object? _decodeBody(Uint8List body) {
@@ -234,8 +250,41 @@ class HttpEngine {
         (mayRetry || policy.retryUnsafeRequests);
   }
 
-  Future<void> _waitBeforeRetry(int attempt) async {
-    final delay = options.retryPolicy.delayForAttempt(attempt);
+  Duration _remaining(Stopwatch stopwatch) {
+    final remaining = options.requestTimeout - stopwatch.elapsed;
+    if (remaining <= Duration.zero) _throwTimeout();
+    return remaining;
+  }
+
+  Duration _retryAfter(Map<String, String> headers) {
+    final value = headers.entries
+        .firstWhere(
+          (entry) => entry.key.toLowerCase() == 'retry-after',
+          orElse: () => const MapEntry('', ''),
+        )
+        .value;
+    final seconds = int.tryParse(value.trim());
+    if (seconds == null || seconds <= 0) return Duration.zero;
+    return Duration(seconds: seconds);
+  }
+
+  Future<void> _waitBeforeRetry(
+    int attempt,
+    Map<String, String> responseHeaders,
+    Stopwatch stopwatch,
+  ) async {
+    final policyDelay = options.retryPolicy.delayForAttempt(attempt);
+    final retryAfter = _retryAfter(responseHeaders);
+    final delay = retryAfter > policyDelay ? retryAfter : policyDelay;
+    final remaining = _remaining(stopwatch);
+    if (delay >= remaining) {
+      await Future<void>.delayed(remaining);
+      _throwTimeout();
+    }
     if (delay > Duration.zero) await Future<void>.delayed(delay);
   }
+
+  Never _throwTimeout() => throw OttohubTimeoutException(
+    'Request timed out after ${options.requestTimeout}.',
+  );
 }

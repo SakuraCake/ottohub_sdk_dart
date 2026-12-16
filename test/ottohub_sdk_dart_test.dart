@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -15,6 +16,17 @@ OttohubOptions optionsFor(
   jsonParsingMode: jsonParsingMode,
   httpClient: client,
 );
+
+class _TrackedHttpClient extends http.BaseClient {
+  bool isClosed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async =>
+      http.StreamedResponse(Stream<List<int>>.empty(), 200);
+
+  @override
+  void close() => isClosed = true;
+}
 
 void main() {
   group('OttohubClient', () {
@@ -48,6 +60,17 @@ void main() {
       expect(response.data.items.single.id, 'v 1');
       expect(response.data.totalCount, 1);
       client.close();
+    });
+
+    test('does not close a caller-owned HTTP client', () {
+      final httpClient = _TrackedHttpClient();
+      final client = OttohubClient(options: optionsFor(httpClient));
+
+      client.close();
+
+      expect(httpClient.isClosed, isFalse);
+      httpClient.close();
+      expect(httpClient.isClosed, isTrue);
     });
 
     test('maps mobile posts to their own typed model', () async {
@@ -711,6 +734,86 @@ void main() {
         client.close();
       },
     );
+
+    test(
+      'honors Retry-After within the total request timeout budget',
+      () async {
+        var attempts = 0;
+        final httpClient = MockClient((_) async {
+          attempts++;
+          return http.Response('busy', 503, headers: {'retry-after': '10'});
+        });
+        final client = OttohubClient(
+          options: OttohubOptions(
+            requestTimeout: const Duration(milliseconds: 50),
+            retryPolicy: const RetryPolicy(
+              maxAttempts: 2,
+              retryableStatusCodes: {503},
+            ),
+            httpClient: httpClient,
+          ),
+        );
+
+        await expectLater(
+          client.raw.request(method: 'GET', path: '/retry-after'),
+          throwsA(isA<OttohubTimeoutException>()),
+        );
+        expect(attempts, 1);
+        client.close();
+      },
+    );
+
+    test('does not retry unexpected local transport errors', () async {
+      var attempts = 0;
+      final httpClient = MockClient((_) async {
+        attempts++;
+        throw StateError('invalid local request setup');
+      });
+      final client = OttohubClient(
+        options: optionsFor(
+          httpClient,
+          retryPolicy: const RetryPolicy(
+            maxAttempts: 3,
+            retryUnsafeRequests: true,
+          ),
+        ),
+      );
+
+      await expectLater(
+        client.raw.request(method: 'POST', path: '/write'),
+        throwsA(isA<OttohubTransportException>()),
+      );
+      expect(attempts, 1);
+      client.close();
+    });
+
+    test('times out and cancels a stalled upload byte stream', () async {
+      var wasCancelled = false;
+      final source = StreamController<List<int>>(
+        onCancel: () => wasCancelled = true,
+      );
+      final httpClient = MockClient((_) async => http.Response('', 200));
+      final client = OttohubClient(
+        options: OttohubOptions(
+          requestTimeout: const Duration(milliseconds: 50),
+          retryPolicy: const RetryPolicy.none(),
+          httpClient: httpClient,
+        ),
+      );
+
+      await expectLater(
+        client.uploads.putPresigned(
+          uri: Uri.https('storage.example.test', '/signed-object'),
+          bytes: source.stream,
+          contentLength: 1,
+          contentType: 'application/octet-stream',
+        ),
+        throwsA(isA<OttohubTimeoutException>()),
+      );
+
+      expect(wasCancelled, isTrue);
+      client.close();
+    });
 
     test('uploads in-memory bytes to a presigned URL', () async {
       late List<int> uploadedBytes;

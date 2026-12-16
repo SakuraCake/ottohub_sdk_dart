@@ -76,7 +76,11 @@ class OttohubOptions {
     Uri? chatBaseUri,
     Uri? downloadBaseUri,
     Uri? liveBaseUri,
+
+    /// A caller-owned client that remains open after [OttohubClient.close].
     http.Client? httpClient,
+
+    /// An SDK-managed transport that is closed by [OttohubClient.close].
     OttohubHttpTransport? httpTransport,
     WebSocketConnector? webSocketConnector,
     this.jsonParsingMode = JsonParsingMode.lenient,

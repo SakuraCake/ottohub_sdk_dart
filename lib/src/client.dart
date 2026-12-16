@@ -116,7 +116,11 @@ class OttohubClient {
   /// OTTOhub live-site token held in memory only.
   String? liveToken;
 
-  /// Releases owned HTTP resources.
+  /// Closes the configured HTTP transport and releases its owned resources.
+  ///
+  /// The default transport is owned by the SDK and is closed here. A supplied
+  /// [http.Client] remains caller-owned. A supplied [OttohubHttpTransport] is
+  /// closed here, so its resources should be dedicated to this client.
   void close() {
     if (_closed) return;
     _closed = true;

@@ -75,6 +75,7 @@ class ApiPager<T> {
   int? _totalCount;
   bool _hasMore = true;
   bool _isLoading = false;
+  bool _isDisposed = false;
   Object? _error;
   Future<void>? _inFlight;
   int _generation = 0;
@@ -94,6 +95,9 @@ class ApiPager<T> {
   /// Whether a page request is in progress.
   bool get isLoading => _isLoading;
 
+  /// Whether this pager has been permanently disposed.
+  bool get isDisposed => _isDisposed;
+
   /// Whether the first page is being loaded.
   bool get isInitialLoading => _isLoading && _items.isEmpty;
 
@@ -108,6 +112,7 @@ class ApiPager<T> {
   /// On failure, [error] is updated and the returned future also completes
   /// with that error so both UI state and imperative callers can handle it.
   Future<void> loadNextPage() {
+    if (_isDisposed) return Future<void>.value();
     final currentRequest = _inFlight;
     if (currentRequest != null) return currentRequest;
     if (!_hasMore) return Future<void>.value();
@@ -126,6 +131,7 @@ class ApiPager<T> {
   /// Loads another page when the view has at most [preloadThreshold] items
   /// remaining before its end.
   Future<void> loadIfNeeded({required int remainingItems}) {
+    if (_isDisposed) return Future<void>.value();
     if (remainingItems < 0) {
       throw ArgumentError.value(
         remainingItems,
@@ -142,6 +148,7 @@ class ApiPager<T> {
 
   /// Clears accumulated state and loads the first page again.
   Future<void> refresh() {
+    if (_isDisposed) return Future<void>.value();
     _generation++;
     _inFlight = null;
     _items.clear();
@@ -153,6 +160,19 @@ class ApiPager<T> {
     _error = null;
     onChanged?.call();
     return loadNextPage();
+  }
+
+  /// Invalidates an active load and prevents future pages from being applied.
+  ///
+  /// The loader's underlying network request may continue because cancellation
+  /// support depends on the transport used by that loader.
+  void dispose() {
+    if (_isDisposed) return;
+    _isDisposed = true;
+    _generation++;
+    _inFlight = null;
+    _isLoading = false;
+    onChanged?.call();
   }
 
   Future<void> _loadPage(int generation, int offset) async {
@@ -171,7 +191,8 @@ class ApiPager<T> {
               ? page.items.length == pageSize
               : nextOffset < _totalCount!);
     } catch (error, stackTrace) {
-      if (generation == _generation) _error = error;
+      if (generation != _generation) return;
+      _error = error;
       Error.throwWithStackTrace(error, stackTrace);
     } finally {
       if (generation == _generation) {
@@ -263,6 +284,9 @@ class ApiPageNumberPager<T> {
   /// Whether a page request is in progress.
   bool get isLoading => _pager.isLoading;
 
+  /// Whether this pager has been permanently disposed.
+  bool get isDisposed => _pager.isDisposed;
+
   /// Whether the first page is being loaded.
   bool get isInitialLoading => _pager.isInitialLoading;
 
@@ -285,6 +309,9 @@ class ApiPageNumberPager<T> {
 
   /// Clears accumulated state and loads [initialPage] again.
   Future<void> refresh() => _pager.refresh();
+
+  /// Invalidates an active load and prevents future pages from being applied.
+  void dispose() => _pager.dispose();
 }
 
 /// Loads one page using an endpoint-specific cursor.
@@ -364,6 +391,7 @@ class ApiCursorPager<T, C> {
   int? _totalCount;
   bool _hasMore = true;
   bool _isLoading = false;
+  bool _isDisposed = false;
   Object? _error;
   Future<void>? _inFlight;
   int _generation = 0;
@@ -384,6 +412,9 @@ class ApiCursorPager<T, C> {
   /// Whether a page request is in progress.
   bool get isLoading => _isLoading;
 
+  /// Whether this pager has been permanently disposed.
+  bool get isDisposed => _isDisposed;
+
   /// Whether the first page is being loaded.
   bool get isInitialLoading => _isLoading && _items.isEmpty;
 
@@ -395,6 +426,7 @@ class ApiCursorPager<T, C> {
 
   /// Requests the next page. Concurrent calls share the same request.
   Future<void> loadNextPage() {
+    if (_isDisposed) return Future<void>.value();
     final currentRequest = _inFlight;
     if (currentRequest != null) return currentRequest;
     if (!_hasMore) return Future<void>.value();
@@ -412,6 +444,7 @@ class ApiCursorPager<T, C> {
   /// Loads another page when the view has at most [preloadThreshold] items
   /// remaining before its end.
   Future<void> loadIfNeeded({required int remainingItems}) {
+    if (_isDisposed) return Future<void>.value();
     if (remainingItems < 0) {
       throw ArgumentError.value(
         remainingItems,
@@ -428,6 +461,7 @@ class ApiCursorPager<T, C> {
 
   /// Clears accumulated state and loads the first cursor page again.
   Future<void> refresh() {
+    if (_isDisposed) return Future<void>.value();
     _generation++;
     _inFlight = null;
     _items.clear();
@@ -442,6 +476,19 @@ class ApiCursorPager<T, C> {
     return loadNextPage();
   }
 
+  /// Invalidates an active load and prevents future pages from being applied.
+  ///
+  /// The loader's underlying network request may continue because cancellation
+  /// support depends on the transport used by that loader.
+  void dispose() {
+    if (_isDisposed) return;
+    _isDisposed = true;
+    _generation++;
+    _inFlight = null;
+    _isLoading = false;
+    onChanged?.call();
+  }
+
   Future<void> _loadPage(int generation, C? cursor) async {
     try {
       final page = await loader(cursor: cursor, limit: pageSize);
@@ -453,7 +500,8 @@ class ApiCursorPager<T, C> {
       _hasMore = page.hasMore && page.nextCursor != cursor;
       _started = true;
     } catch (error, stackTrace) {
-      if (generation == _generation) _error = error;
+      if (generation != _generation) return;
+      _error = error;
       Error.throwWithStackTrace(error, stackTrace);
     } finally {
       if (generation == _generation) {

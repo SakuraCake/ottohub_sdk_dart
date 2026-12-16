@@ -1,0 +1,33 @@
+name: Dart CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Install dependencies
+        run: dart pub get
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Check generated models
+        run: |
+          dart run build_runner build
+          git diff --exit-code -- lib/src/models.g.dart
+      - name: Analyze
+        run: dart analyze
+      - name: Test
+        run: dart test
+      - name: Compile web smoke target
+        run: dart compile js tool/platform_smoke.dart -o /tmp/ottohub-platform-smoke.js
+      - name: Check publish package
+        run: dart pub publish --dry-run
