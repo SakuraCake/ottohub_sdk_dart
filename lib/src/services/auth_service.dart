@@ -36,6 +36,12 @@ class AuthService extends _ApiService {
   Future<ApiResponse<LoginResult>> login({
     required String uidOrEmail,
     required String password,
+  }) => loginWithPassword(uidOrEmail: uidOrEmail, password: password);
+
+  /// Logs in with a UID or email and password, storing the token in memory.
+  Future<ApiResponse<LoginResult>> loginWithPassword({
+    required String uidOrEmail,
+    required String password,
   }) async {
     final result = await object<LoginResult>(
       method: 'POST',

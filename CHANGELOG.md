@@ -1,3 +1,11 @@
+# Unreleased
+
+* Add `client.otooLive` and `OtooLiveService` names, keeping `client.live` and `LiveService` as compatibility aliases.
+* Add saved-token session restoration and local session clearing for the third-party live platform.
+* Add explicit `loginWithPassword` methods while retaining existing `login` methods.
+* Clear derived chat credentials and response caches when the main-site account token changes.
+* Clarify that `otoo.live` is an OTTOhub-recognized third-party platform with independent authentication.
+
 ## 1.0.0
 
 * Publish the package as `ottohub_sdk_dart` with a stable 1.0.0 API.

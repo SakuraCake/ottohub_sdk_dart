@@ -6,6 +6,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'config.dart';
 import 'cancellation.dart';
+import 'exceptions.dart';
 import 'http_engine.dart';
 import 'markdown_text.dart';
 import 'models.dart';
@@ -33,8 +34,15 @@ const _cancellationZoneKey = Object();
 /// Cross-platform client for OTTOhub REST and chat APIs.
 class OttohubClient {
   /// Creates a client. [options] requires explicit timeout and retry policy.
-  OttohubClient({required this.options, this.token, this.chatToken})
-    : _engine = HttpEngine(options) {
+  OttohubClient({
+    required this.options,
+    String? token,
+    String? chatToken,
+    String? liveToken,
+  }) : _engine = HttpEngine(options) {
+    _token = token;
+    _chatToken = chatToken;
+    _liveToken = liveToken;
     raw = RawApi(this);
     auth = AuthService(this);
     videos = VideoService(this);
@@ -51,7 +59,6 @@ class OttohubClient {
     chat = ChatService(this);
     system = SystemService(this);
     collections = CollectionService(this);
-    live = LiveService(this);
   }
 
   /// Client configuration.
@@ -108,17 +115,45 @@ class OttohubClient {
   /// User collections for videos and blogs.
   late final CollectionService collections;
 
-  /// OTTOhub live-site APIs.
-  late final LiveService live;
+  /// APIs for the OTTOhub-recognized third-party live platform at `otoo.live`.
+  late final OtooLiveService otooLive = OtooLiveService(this);
+
+  /// Compatibility alias for [otooLive].
+  OtooLiveService get live => otooLive;
 
   /// Main-site token held in memory only.
-  String? token;
+  String? _token;
+
+  String? get token => _token;
+
+  set token(String? value) {
+    if (_token == value) return;
+    _token = value;
+    _chatToken = null;
+    options.responseCache?.clear();
+  }
 
   /// Chat token held in memory only.
-  String? chatToken;
+  String? _chatToken;
 
-  /// OTTOhub live-site token held in memory only.
-  String? liveToken;
+  String? get chatToken => _chatToken;
+
+  set chatToken(String? value) {
+    if (_chatToken == value) return;
+    _chatToken = value;
+    options.responseCache?.clear();
+  }
+
+  /// Independent third-party live-platform token held in memory only.
+  String? _liveToken;
+
+  String? get liveToken => _liveToken;
+
+  set liveToken(String? value) {
+    if (_liveToken == value) return;
+    _liveToken = value;
+    options.responseCache?.clear();
+  }
 
   /// Closes the configured HTTP transport and releases its owned resources.
   ///

@@ -77,18 +77,28 @@ Set `preloadThreshold` and call `loadIfNeeded(remainingItems: ...)` from a scrol
 
 ## API coverage
 
-Typed services are available as `auth`, `videos`, `blogs`, `posts`, `channels`, `following`, `comments`, `seiga`, `media`, `uploads`, `moderation`, `messages`, `chat`, `system`, and `collections`. Models preserve unrecognized server fields through `ApiObject.json`. Responses expose typed `data` and the original response envelope through `ApiResponse.raw`.
+Typed services are available as `auth`, `videos`, `blogs`, `posts`, `channels`, `following`, `comments`, `seiga`, `media`, `uploads`, `moderation`, `messages`, `chat`, `system`, `collections`, and `otooLive`. Models preserve unrecognized server fields through `ApiObject.json`. Responses expose typed `data` and the original response envelope through `ApiResponse.raw`.
 
-The SDK includes website account, video, blog, channel, following/block, comments/danmaku, media, moderation, messaging, slideshow, and chat APIs. Mobile routes are included where the survey confirmed their read behavior, including typed post feeds, video feed, and seiga discovery. The separate `client.live` service supports the `otoo.live` login, authenticated account state, public live list, playback lines, and site settings. Its token is held separately in `client.liveToken`. Unknown response fields remain available through `ApiObject.json`. Use `client.raw.request` with `host: ApiHost.live` for additional live-site routes.
+The SDK includes website account, video, blog, channel, following/block, comments/danmaku, media, moderation, messaging, slideshow, and chat APIs. Mobile routes are included where the survey confirmed their read behavior, including typed post feeds, video feed, and seiga discovery. The `client.otooLive` extension covers `otoo.live`, a third-party live platform recognized by OTTOhub. It is independently operated, is not an OTTOhub official platform, and has a separate login and token. `client.live` remains as a compatibility alias. Unknown response fields remain available through `ApiObject.json`. Use `client.raw.request` with `host: ApiHost.live` for additional live-platform routes.
 
 ```dart
-final login = await client.live.login(
+final login = await client.otooLive.login(
   uidOrEmail: 'user@example.test',
   password: 'password',
 );
-final rooms = await client.live.list();
-final account = await client.live.currentAccount();
+final rooms = await client.otooLive.listRooms();
+final account = await client.otooLive.currentAccount();
 ```
+
+The live platform currently requires a UID or email and password for its own login. A main-site token cannot be exchanged for a live-platform session through any confirmed API. To restore a session without asking for the password again, pass the live platform's separately persisted token to `resumeSession`. Store it with the application's secure-storage facilities. A rejected HTTP 401 clears the in-memory token, while transient failures preserve it for retry. `clearSession()` only clears this client's in-memory token because a live-platform server-side logout endpoint has not been confirmed.
+
+```dart
+final account = await client.otooLive.resumeSession(savedLiveToken);
+// After the user signs out, remove the persisted token in the application.
+client.otooLive.clearSession();
+```
+
+Use `client.auth.loginWithPassword(...)` for an explicit main-site password login. The existing `client.auth.login(...)` method remains available. Changing the main-site token clears the derived chat token and response cache. Close any active `OttohubChatConnection` before switching accounts because WebSocket connection lifetime remains with the caller.
 
 ```dart
 final result = await client.raw.request(

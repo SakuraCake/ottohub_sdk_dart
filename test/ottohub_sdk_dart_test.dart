@@ -155,6 +155,31 @@ void main() {
     });
 
     test(
+      'offers an explicit password login method for the main site',
+      () async {
+        final httpClient = MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'status': 'success',
+              'data': {'uid': 42, 'token': 'main-token'},
+            }),
+            200,
+          ),
+        );
+        final client = OttohubClient(options: optionsFor(httpClient));
+
+        final response = await client.auth.loginWithPassword(
+          uidOrEmail: 'user@example.test',
+          password: 'secret',
+        );
+
+        expect(response.data.token, 'main-token');
+        expect(client.token, 'main-token');
+        client.close();
+      },
+    );
+
+    test(
       'supports the separate live-site login and Bearer auth flow',
       () async {
         final requests = <http.Request>[];
@@ -225,17 +250,18 @@ void main() {
         });
         final client = OttohubClient(options: optionsFor(httpClient));
 
-        final login = await client.live.login(
+        final login = await client.otooLive.login(
           uidOrEmail: 'viewer@example.test',
           password: 'secret',
         );
-        final account = await client.live.currentAccount();
-        final streams = await client.live.list();
-        final lines = await client.live.playLines();
-        final settings = await client.live.siteSettings();
+        final account = await client.otooLive.currentAccount();
+        final streams = await client.otooLive.listRooms();
+        final lines = await client.otooLive.playLines();
+        final settings = await client.otooLive.siteSettings();
 
         expect(login.data.token, 'live-token');
         expect(client.liveToken, 'live-token');
+        expect(identical(client.live, client.otooLive), isTrue);
         expect(client.token, isNull);
         expect(requests[0].body, contains('"uid_email":"viewer@example.test"'));
         expect(requests[1].headers['Authorization'], 'Bearer live-token');
@@ -250,6 +276,100 @@ void main() {
           settings.data.announcement?.toHtml(),
           contains('<strong>Welcome</strong>'),
         );
+        client.close();
+      },
+    );
+
+    test('restores a live-platform session using its saved token', () async {
+      late String authorization;
+      final httpClient = MockClient((request) async {
+        authorization = request.headers['authorization']!;
+        return http.Response(
+          jsonEncode({
+            'status': 'success',
+            'user': {'uid': 42, 'username': 'viewer'},
+            'room': null,
+            'live_state': {'online': false},
+          }),
+          200,
+        );
+      });
+      final client = OttohubClient(options: optionsFor(httpClient));
+
+      final account = await client.otooLive.resumeSession('saved-live-token');
+
+      expect(authorization, 'Bearer saved-live-token');
+      expect(account.data.user?.string('username'), 'viewer');
+      expect(client.liveToken, 'saved-live-token');
+      client.close();
+    });
+
+    test(
+      'clears a rejected live-platform token but preserves it on server errors',
+      () async {
+        var statusCode = 401;
+        final httpClient = MockClient((_) async {
+          return http.Response(
+            jsonEncode({'status': 'error', 'message': 'denied'}),
+            statusCode,
+          );
+        });
+        final client = OttohubClient(
+          options: optionsFor(httpClient),
+          liveToken: 'saved-live-token',
+        );
+
+        await expectLater(
+          client.otooLive.resumeSession(client.liveToken!),
+          throwsA(isA<OttohubApiException>()),
+        );
+        expect(client.liveToken, isNull);
+
+        statusCode = 503;
+        client.liveToken = 'retry-live-token';
+        await expectLater(
+          client.otooLive.resumeSession(client.liveToken!),
+          throwsA(isA<OttohubApiException>()),
+        );
+        expect(client.liveToken, 'retry-live-token');
+        client.close();
+      },
+    );
+
+    test(
+      'clears derived chat credentials and cached data when switching accounts',
+      () async {
+        var requests = 0;
+        final client = OttohubClient(
+          options: OttohubOptions(
+            requestTimeout: const Duration(seconds: 2),
+            retryPolicy: const RetryPolicy.none(),
+            httpClient: MockClient((_) async {
+              requests++;
+              return http.Response(
+                jsonEncode({
+                  'status': 'success',
+                  'data': {'count': requests},
+                }),
+                200,
+              );
+            }),
+            responseCache: MemoryOttohubResponseCache(),
+          ),
+          token: 'account-one',
+          chatToken: 'account-one-chat-token',
+        );
+
+        await client.raw.request(method: 'GET', path: '/account-data');
+        await client.raw.request(method: 'GET', path: '/account-data');
+        expect(requests, 1);
+
+        client.token = 'account-two';
+        expect(client.chatToken, isNull);
+        expect(client.token, 'account-two');
+        await client.raw.request(method: 'GET', path: '/account-data');
+
+        expect(requests, 2);
         client.close();
       },
     );
