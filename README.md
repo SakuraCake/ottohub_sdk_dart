@@ -4,7 +4,7 @@ Cross-platform Dart SDK for the OTTOhub website API and confirmed official Andro
 
 ## Install
 
-Add `ottohub_sdk_dart: ^2.0.0` to the application's dependencies. The package uses `package:http` for HTTP, `web_socket_channel` for chat sockets, and generated JSON mappings for typed models.
+Add `ottohub_sdk_dart: ^1.1.0` to the application's dependencies. The package uses `package:http` for HTTP, `web_socket_channel` for chat sockets, and generated JSON mappings for typed models.
 
 ## Initialize
 
@@ -163,7 +163,11 @@ Single-part requests return `PresignedUpload`, and multipart requests return `Mu
 
 ## Migration from 1.0.0
 
-Version 2.0.0 removes `MarkdownText.toHtml()`. Read `MarkdownText.source` and render it with the application's Markdown renderer. `MemoryOttohubResponseCache` now requires `maxAge`, `maxEntries`, and `maxBytes` when constructed.
+Version 1.1.0 removes `MarkdownText.toHtml()`. Read `MarkdownText.source` and render it with the application's Markdown renderer. `MemoryOttohubResponseCache` now requires `maxAge`, `maxEntries`, and `maxBytes` when constructed. This release treats the unused 1.0.0 as a transition release. Future minor and patch releases follow SemVer compatibility guarantees.
+
+## Version numbers
+
+This project follows Semantic Versioning. Major releases can include breaking API changes, minor releases add backward-compatible functionality, and patch releases contain backward-compatible fixes.
 
 ## Validation
 

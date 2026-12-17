@@ -1,4 +1,4 @@
-# 2.0.0
+# 1.1.0
 
 * Breaking change: remove `MarkdownText.toHtml()`. Use `MarkdownText.source` with an application Markdown renderer.
 * Bound API and presigned-upload response reads with a configurable 32 MiB default limit.

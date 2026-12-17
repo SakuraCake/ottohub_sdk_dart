@@ -97,7 +97,7 @@ class OttohubOptions {
     this.errorHandler,
     this.idempotencyKeyProvider,
     this.jsonParsingMode = JsonParsingMode.lenient,
-    this.userAgent = 'ottohub_sdk_dart/2.0.0',
+    this.userAgent = 'ottohub_sdk_dart/1.1.0',
   }) : apiBaseUri = apiBaseUri ?? Uri.https('api.ottohub.cn', ''),
        chatBaseUri = chatBaseUri ?? Uri.https('api-chat.ottohub.cn', ''),
        downloadBaseUri =
