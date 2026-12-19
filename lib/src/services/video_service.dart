@@ -240,6 +240,7 @@ class VideoService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Accepts the web single-draft response as well as paged draft lists.
   Future<ApiResponse<ApiPage<ApiObject>>> drafts({
     int offset = 0,
     int limit = 20,
@@ -247,6 +248,13 @@ class VideoService extends _ApiService {
     method: 'GET',
     path: '/api/video/draft',
     listKey: 'draft_list',
+    singletonKeys: const [
+      'draft_id',
+      'title',
+      'intro',
+      'video_url',
+      'cover_url',
+    ],
     model: ApiObject.new,
     query: tokenQuery({'offset': offset, 'num': limit}),
   );

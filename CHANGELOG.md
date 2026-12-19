@@ -1,3 +1,12 @@
+# 1.2.0
+
+* Add `MessageService.sendMessage` and `recallMessage`. Read system notices through conversation 0, use the supported inbox page size and accept both current and legacy message list keys.
+* Add `following.activeUsers` and `following.timelineForUser`. Handle both `timeline_list` and `content_list` on the following timeline.
+* Add `UserLevel` and `ApiObject.userLevel` for experience tiers. Decoded responses hide the exact 吉吉国民 title by default. Set `OttohubOptions.ignoreDefaultHonour` to `false` to retain it. Raw payloads and outgoing edits are unchanged.
+* Add `uploads.uploadImage` for cancellable multipart uploads without automatic replay. Deprecate `requestImageUpload` in favor of the streaming API.
+* Add `OttohubOptions.uploadTimeout` for multipart and presigned transfers. It defaults to `requestTimeout`.
+* Accept both a single video draft and the legacy `draft_list` response.
+
 # 1.1.0
 
 * Breaking change: remove `MarkdownText.toHtml()`. Use `MarkdownText.source` with an application Markdown renderer.

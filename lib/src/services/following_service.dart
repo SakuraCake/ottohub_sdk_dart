@@ -28,6 +28,33 @@ class FollowingService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Followed creators ordered by recent activity on the following page.
+  Future<ApiResponse<ApiPage<User>>> activeUsers(
+    String userId, {
+    int offset = 0,
+    int limit = 24,
+  }) => page(
+    method: 'GET',
+    path: '/api/following/active/${Uri.encodeComponent(userId)}',
+    listKey: 'user_list',
+    model: User.new,
+    query: {'offset': offset, 'num': limit},
+  );
+
+  /// Mixed posts and videos from a single creator.
+  Future<ApiResponse<ApiPage<ApiObject>>> timelineForUser(
+    String userId, {
+    int offset = 0,
+    int limit = 20,
+  }) => page(
+    method: 'GET',
+    path: '/api/following/timeline/${Uri.encodeComponent(userId)}',
+    listKey: 'timeline_list',
+    alternateListKey: 'content_list',
+    model: ApiObject.new,
+    query: {'offset': offset, 'num': limit},
+  );
+
   Future<ApiResponse<ApiPage<ApiObject>>> active(
     String userId, {
     int offset = 0,
@@ -36,6 +63,7 @@ class FollowingService extends _ApiService {
     method: 'GET',
     path: '/api/following/active/${Uri.encodeComponent(userId)}',
     listKey: 'content_list',
+    alternateListKey: 'user_list',
     model: ApiObject.new,
     query: {'offset': offset, 'num': limit},
   );
@@ -46,7 +74,8 @@ class FollowingService extends _ApiService {
   }) => page(
     method: 'GET',
     path: '/api/following/timeline',
-    listKey: 'content_list',
+    listKey: 'timeline_list',
+    alternateListKey: 'content_list',
     model: ApiObject.new,
     query: tokenQuery({'offset': offset, 'num': limit}),
   );

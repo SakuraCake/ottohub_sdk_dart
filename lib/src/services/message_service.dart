@@ -4,15 +4,22 @@ part of '../client.dart';
 class MessageService extends _ApiService {
   MessageService(super.client);
 
+  /// The deployed inbox uses 12 rows. The generic page size of 20 is rejected.
+  static const conversationPageSize = 12;
+
+  /// OTTOhub delivers system notices in the reserved conversation with UID 0.
+  static const systemUserId = '0';
+
   Future<ApiResponse<ApiPage<User>>> conversations({
     int offset = 0,
-    int limit = 20,
+    int limit = conversationPageSize,
   }) => page(
     method: 'GET',
     path: '/api/im/conversations',
     listKey: 'user_list',
+    alternateListKey: 'friend_list',
     model: User.new,
-    query: tokenQuery({'offset': offset, 'num': limit}),
+    query: tokenQuery({'offset': offset, 'num': limit, 'if_time_desc': 1}),
   );
 
   Future<ApiResponse<ApiPage<ApiObject>>> conversationMessages(
@@ -22,10 +29,37 @@ class MessageService extends _ApiService {
   }) => page(
     method: 'GET',
     path: '/api/im/conversations/${Uri.encodeComponent(userId)}/messages',
-    listKey: 'messages',
+    listKey: 'message_list',
+    alternateListKey: 'messages',
     model: ApiObject.new,
-    query: tokenQuery({'offset': offset, 'num': limit}),
+    query: tokenQuery({'offset': offset, 'num': limit, 'if_time_desc': 1}),
   );
+
+  /// Sends a private message to a user, not the system conversation.
+  Future<ApiResponse<ApiObject>> sendMessage({
+    required int receiver,
+    required String message,
+  }) {
+    if (receiver <= 0) {
+      throw ArgumentError.value(
+        receiver,
+        'receiver',
+        'Expected a positive UID',
+      );
+    }
+    if (message.trim().isEmpty) {
+      throw ArgumentError('Message must not be empty');
+    }
+    return object(
+      method: 'POST',
+      path: '/api/im/messages',
+      model: ApiObject.new,
+      body: tokenBody({
+        'receiver': receiver,
+        'message': message.replaceAll(RegExp(r'\r\n?|\n'), r'\n'),
+      }),
+    );
+  }
 
   Future<ApiResponse<ApiObject>> updateConversation(JsonObject fields) =>
       object(
@@ -52,18 +86,28 @@ class MessageService extends _ApiService {
     query: tokenQuery(null),
   );
 
+  /// Reads notices without marking them as read. /api/im/messages is for POST.
   Future<ApiResponse<ApiPage<ApiObject>>> systemMessages({
     int offset = 0,
     int limit = 20,
-  }) => page(
-    method: 'GET',
-    path: '/api/im/messages',
-    listKey: 'messages',
-    model: ApiObject.new,
-    query: tokenQuery({'offset': offset, 'num': limit}),
-  );
+  }) => conversationMessages(systemUserId, offset: offset, limit: limit);
 
-  Future<ApiResponse<ApiObject>> deleteSystemMessage(String id) => object(
+  /// Recalls an outgoing private message using its server-assigned msg_id.
+  Future<ApiResponse<ApiObject>> recallMessage(int messageId) {
+    if (messageId <= 0) {
+      throw ArgumentError.value(
+        messageId,
+        'messageId',
+        'Expected a positive msg_id',
+      );
+    }
+    return _deleteMessage(messageId.toString());
+  }
+
+  Future<ApiResponse<ApiObject>> deleteSystemMessage(String id) =>
+      _deleteMessage(id);
+
+  Future<ApiResponse<ApiObject>> _deleteMessage(String id) => object(
     method: 'DELETE',
     path: '/api/im/messages/${Uri.encodeComponent(id)}',
     model: ApiObject.new,

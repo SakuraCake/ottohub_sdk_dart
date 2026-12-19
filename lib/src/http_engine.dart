@@ -14,6 +14,9 @@ import 'response_cache.dart';
 
 typedef JsonDecoder<T> = T Function(Object? value);
 
+/// A one-shot file upload. Its stream cannot be replayed after a failure.
+typedef ImageForm = ({String token, http.MultipartFile image});
+
 class HttpEngine {
   HttpEngine(this.options);
 
@@ -40,7 +43,12 @@ class HttpEngine {
     final isSafeMethod =
         normalizedMethod == 'GET' || normalizedMethod == 'HEAD';
     final policy = options.retryPolicy;
-    final idempotencyKey = !isSafeMethod && policy.retryUnsafeRequests
+    final imageForm = body is ImageForm ? body : null;
+    final budget = imageForm == null
+        ? options.requestTimeout
+        : options.uploadTimeout;
+    final idempotencyKey =
+        !isSafeMethod && imageForm == null && policy.retryUnsafeRequests
         ? options.idempotencyKeyProvider?.call(
             method: normalizedMethod,
             uri: redactErrorUri(uri),
@@ -56,7 +64,9 @@ class HttpEngine {
       for (final entry in headers.entries) entry.key.toLowerCase(): entry.value,
       if (canRetryUnsafe) 'idempotency-key': idempotencyKey,
     };
-    final encodedBody = _encodeBody(body, formEncoded);
+    final encodedBody = imageForm == null
+        ? _encodeBody(body, formEncoded)
+        : null;
     final stopwatch = Stopwatch()..start();
     final cache = options.responseCache;
     final canCache =
@@ -95,7 +105,7 @@ class HttpEngine {
           if (cancellationToken?.isCancelled ?? false) {
             throw const OttohubCancelledException();
           }
-          if (stopwatch.elapsed >= options.requestTimeout) _throwTimeout();
+          if (stopwatch.elapsed >= budget) _throwTimeout(budget);
           attempt++;
 
           try {
@@ -110,9 +120,10 @@ class HttpEngine {
               uri: uri,
               method: normalizedMethod,
               headers: validationHeaders,
+              imageForm: imageForm,
               encodedBody: encodedBody,
               formEncoded: formEncoded,
-              timeout: options.requestTimeout - stopwatch.elapsed,
+              timeout: budget - stopwatch.elapsed,
               cancellationToken: cancellationToken,
             );
           } on http.ClientException catch (_, stackTrace) {
@@ -213,7 +224,7 @@ class HttpEngine {
       final result = ApiResponse<T>(
         statusCode: completedResponse.statusCode,
         status: apiStatus,
-        data: decode(data),
+        data: decode(options.ignoreDefaultHonour ? _filterHonours(data) : data),
         message: message,
         raw: raw,
       );
@@ -265,7 +276,7 @@ class HttpEngine {
       rethrow;
     } on TimeoutException catch (_, stackTrace) {
       final timeoutError = OttohubTimeoutException(
-        'Request timed out after ${options.requestTimeout}.',
+        'Request timed out after $budget.',
       );
       await _reportError(
         method: normalizedMethod,
@@ -320,18 +331,18 @@ class HttpEngine {
         sendFuture.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
       );
       while (await iterator.moveNext().timeout(
-        _remaining(stopwatch, options.requestTimeout),
+        _remaining(stopwatch, options.uploadTimeout),
       )) {
         request.sink.add(iterator.current);
       }
       unawaited(request.sink.close().catchError((Object _) {}));
       final response = await sendFuture.timeout(
-        _remaining(stopwatch, options.requestTimeout),
+        _remaining(stopwatch, options.uploadTimeout),
       );
       final body = await _readResponseBody(
         response.stream,
         maxBytes: options.maxResponseBytes,
-        remaining: () => _remaining(stopwatch, options.requestTimeout),
+        remaining: () => _remaining(stopwatch, options.uploadTimeout),
         abort: () => _abort(abortTrigger),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -371,7 +382,7 @@ class HttpEngine {
       await iterator.cancel();
       _closeRequestSink(request);
       final timeoutError = OttohubTimeoutException(
-        'Upload timed out after ${options.requestTimeout}.',
+        'Upload timed out after ${options.uploadTimeout}.',
       );
       await _reportError(
         method: 'PUT',
@@ -441,6 +452,7 @@ class HttpEngine {
     required Uri uri,
     required String method,
     required Map<String, String> headers,
+    required ImageForm? imageForm,
     required String? encodedBody,
     required bool formEncoded,
     required Duration timeout,
@@ -453,25 +465,37 @@ class HttpEngine {
     cancellationToken?.whenCancelled.then((_) {
       if (!abortTrigger.isCompleted) abortTrigger.complete();
     });
-    final request = http.AbortableRequest(
-      method,
-      uri,
-      abortTrigger: abortTrigger.future,
-    );
+    final http.BaseRequest request;
+    if (imageForm != null) {
+      request =
+          http.AbortableMultipartRequest(
+              method,
+              uri,
+              abortTrigger: abortTrigger.future,
+            )
+            ..followRedirects = false
+            ..fields['token'] = imageForm.token
+            ..files.add(imageForm.image);
+    } else {
+      final plain = http.AbortableRequest(
+        method,
+        uri,
+        abortTrigger: abortTrigger.future,
+      );
+      plain.headers.addAll(headers);
+      if (encodedBody != null) {
+        plain.headers.putIfAbsent(
+          'Content-Type',
+          () => formEncoded
+              ? 'application/x-www-form-urlencoded'
+              : 'application/json',
+        );
+        plain.body = encodedBody;
+      }
+      request = plain;
+    }
     request.headers.addAll(headers);
     request.headers.putIfAbsent('User-Agent', () => options.userAgent);
-    if (encodedBody != null) {
-      request
-        ..headers.putIfAbsent(
-          'Content-Type',
-          () =>
-              headers['Content-Type'] ??
-              (formEncoded
-                  ? 'application/x-www-form-urlencoded'
-                  : 'application/json'),
-        )
-        ..body = encodedBody;
-    }
 
     final stopwatch = Stopwatch()..start();
     Future<http.Response> sendAndRead() async {
@@ -565,7 +589,9 @@ class HttpEngine {
 
   Duration _remaining(Stopwatch stopwatch, Duration timeout) {
     final remaining = timeout - stopwatch.elapsed;
-    if (remaining <= Duration.zero) _throwTimeout();
+    if (remaining <= Duration.zero) {
+      throw TimeoutException('Request timed out.', timeout);
+    }
     return remaining;
   }
 
@@ -772,7 +798,7 @@ class HttpEngine {
     final remaining = _remaining(stopwatch, options.requestTimeout);
     if (delay >= remaining) {
       await _delayOrCancel(remaining, cancellationToken);
-      _throwTimeout();
+      _throwTimeout(options.requestTimeout);
     }
     if (delay > Duration.zero) {
       await _delayOrCancel(delay, cancellationToken);
@@ -798,9 +824,8 @@ class HttpEngine {
     ]);
   }
 
-  Never _throwTimeout() => throw OttohubTimeoutException(
-    'Request timed out after ${options.requestTimeout}.',
-  );
+  Never _throwTimeout(Duration budget) =>
+      throw OttohubTimeoutException('Request timed out after $budget.');
 }
 
 Future<Uint8List> _readResponseBody(
@@ -826,4 +851,45 @@ Future<Uint8List> _readResponseBody(
   } finally {
     if (!completed) unawaited(iterator.cancel().catchError((Object _) {}));
   }
+}
+
+// Most responses have no honours. Copy only changed paths so callers can
+// still inspect the exact server payload through ApiResponse.raw.
+Object? _filterHonours(Object? node) {
+  if (node is Map<String, Object?>) {
+    Map<String, Object?>? copy;
+    for (final entry in node.entries) {
+      final value = entry.value;
+      final next = entry.key == 'honour'
+          ? _withoutDefaultTitle(value)
+          : _filterHonours(value);
+      if (!identical(next, value)) {
+        (copy ??= Map.of(node))[entry.key] = next;
+      }
+    }
+    return copy ?? node;
+  }
+  if (node is List<Object?>) {
+    List<Object?>? copy;
+    for (var i = 0; i < node.length; i++) {
+      final next = _filterHonours(node[i]);
+      if (!identical(next, node[i])) (copy ??= List.of(node))[i] = next;
+    }
+    return copy ?? node;
+  }
+  return node;
+}
+
+Object? _withoutDefaultTitle(Object? value) {
+  const title = '吉吉国民';
+  if (value is List<Object?>) {
+    return [
+      for (final tag in value)
+        if (tag is! String || tag.trim() != title) _withoutDefaultTitle(tag),
+    ];
+  }
+  if (value is! String || !value.contains(title)) return value;
+  final tags = value.split(RegExp(r'[,，、|\n]')).map((s) => s.trim()).toList();
+  if (!tags.contains(title)) return value;
+  return tags.where((s) => s.isNotEmpty && s != title).join(',');
 }

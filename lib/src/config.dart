@@ -79,6 +79,7 @@ class OttohubOptions {
   /// Creates client options. Timeout and retry behavior must be explicit.
   OttohubOptions({
     required this.requestTimeout,
+    Duration? uploadTimeout,
     required this.retryPolicy,
     this.maxResponseBytes = 32 * 1024 * 1024,
     Uri? apiBaseUri,
@@ -93,12 +94,14 @@ class OttohubOptions {
     OttohubHttpTransport? httpTransport,
     WebSocketConnector? webSocketConnector,
     this.responseCache,
+    this.ignoreDefaultHonour = true,
     this.errorLogger,
     this.errorHandler,
     this.idempotencyKeyProvider,
     this.jsonParsingMode = JsonParsingMode.lenient,
-    this.userAgent = 'ottohub_sdk_dart/1.1.0',
-  }) : apiBaseUri = apiBaseUri ?? Uri.https('api.ottohub.cn', ''),
+    this.userAgent = 'ottohub_sdk_dart/1.2.0',
+  }) : uploadTimeout = uploadTimeout ?? requestTimeout,
+       apiBaseUri = apiBaseUri ?? Uri.https('api.ottohub.cn', ''),
        chatBaseUri = chatBaseUri ?? Uri.https('api-chat.ottohub.cn', ''),
        downloadBaseUri =
            downloadBaseUri ?? Uri.https('download.ottohub.cn', ''),
@@ -107,6 +110,9 @@ class OttohubOptions {
        webSocketConnector = webSocketConnector ?? WebSocketChannel.connect {
     if (requestTimeout <= Duration.zero) {
       throw ArgumentError.value(requestTimeout, 'requestTimeout');
+    }
+    if (this.uploadTimeout <= Duration.zero) {
+      throw ArgumentError.value(uploadTimeout, 'uploadTimeout');
     }
     if (maxResponseBytes <= 0) {
       throw ArgumentError.value(maxResponseBytes, 'maxResponseBytes');
@@ -132,6 +138,10 @@ class OttohubOptions {
   /// Request timeout, required at initialization.
   final Duration requestTimeout;
 
+  /// Time budget per multipart image or presigned file transfer.
+  /// Defaults to [requestTimeout] for existing clients.
+  final Duration uploadTimeout;
+
   /// Maximum body bytes read from an API or upload response. Defaults to 32 MiB.
   final int maxResponseBytes;
 
@@ -146,6 +156,10 @@ class OttohubOptions {
 
   /// Optional cache for successful GET responses. Use one cache per client.
   final OttohubResponseCache? responseCache;
+
+  /// Hide the universal 吉吉国民 title in decoded API data.
+  /// Raw responses and outgoing profile edits retain the original values.
+  final bool ignoreDefaultHonour;
 
   /// Optional callback for recording each failed or retryable request attempt.
   final OttohubErrorLogger? errorLogger;

@@ -6,7 +6,7 @@ Cross-platform Dart SDK for the OTTOhub website API and confirmed official Andro
 
 ```yaml
 dependencies:
-  ottohub_sdk_dart: ^1.1.0
+  ottohub_sdk_dart: ^1.2.0
 ```
 
 ## Quick start
@@ -41,6 +41,10 @@ client.close();
 - Optional bounded GET caching with freshness validation. Configure `MemoryOttohubResponseCache` limits explicitly.
 - Presigned uploads from bytes or streams, plus multipart upload flows.
 - Default `package:http` transport with an adapter interface for Dio and custom transports.
+- Read mixed timelines with `following.timeline` or `following.timelineForUser`, and list active creators with `following.activeUsers`.
+- Send and recall private messages with `messages.sendMessage` and `messages.recallMessage`. Read system notices with `messages.systemMessages`.
+- Stream JPEG, PNG, GIF or WebP images with `uploads.uploadImage`. Set `OttohubOptions.uploadTimeout` to give uploads a separate time budget.
+- Read `ApiObject.userLevel` when experience is available. Set `OttohubOptions.ignoreDefaultHonour` to `false` to keep the default 吉吉国民 title in decoded data.
 - Markdown fields are returned as source text for rendering in your application.
 
 See the [API survey](API_SURVEY.md) for observed routes and response formats.

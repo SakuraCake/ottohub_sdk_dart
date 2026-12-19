@@ -2,6 +2,10 @@
 
 调查日期：2026-12-15（Asia/Shanghai）
 
+### 2026-12-18 消息接口复核
+
+登录态只读实测：会话列表 `num=20`、`24` 返回 HTTP 400，`num=5`、`12` 成功；官网使用 12。会话详情 `GET /api/im/conversations/{uid}/messages` 支持每页 20 条，返回 `data.message_list`，条目包含 `msg_id`、`sender`、`receiver`、`sender_name`、`sender_avatar_url`、`receiver_name`、`receiver_avatar_url`、`content`、`time`、`is_read`。会话列表包含 UID 0；其详情 HTTP 200、样本发送方均为 0，SDK 将其作为系统通知会话。当前官网使用 `POST /api/im/messages` 发送消息，该路径的 GET 不可用。以下旧记录保留原调查时的观测。
+
 ## 范围与证据
 
 调查对象是 OTTOhub 当前公开网页使用的 API，而不是服务器端源码或正式 OpenAPI/Swagger 规范。主站的部署版 JavaScript 资源中没有发现可供第三方客户端直接使用的 OpenAPI 文档。以下路径、请求方法和参数来自网页当前加载的 API 模块及调用点。页面会随发布更新，因此它们代表本次调查时观测到的客户端契约。
@@ -145,9 +149,9 @@
 | POST | `/api/channel/create` | 创建频道 |
 | GET | `/api/following/list/{uid}` | 关注列表，`offset`, `num`, 可选 token |
 | GET | `/api/following/fans/{uid}` | 粉丝列表，`offset`, `num`, 可选 token |
-| GET | `/api/following/active/{uid}` | 用户关注动态，`offset`, `num` |
+| GET | `/api/following/active/{uid}` | 最近活跃的关注作者列表，`data.user_list`。`offset`, `num` |
 | GET | `/api/following/timeline` | 关注流，`offset`, `num`, `token` |
-| GET | `/api/following/timeline/{id}` | 关注流条目 |
+| GET | `/api/following/timeline/{uid}` | 按作者筛选的混合时间线，`data.timeline_list`，`offset`, `num` |
 | POST | `/api/following/follow/{uid}` | 关注状态变更 |
 | GET | `/api/following/status/{uid}` | 关注状态 |
 | GET/PUT/DELETE | `/api/following/auto_reply` | 获取、保存、删除关注自动回复配置。写入 JSON 含 `token` 与配置字段 |
@@ -199,7 +203,7 @@
 | POST | `/api/media/multipart_complete` | JSON `token`, `file_name`, `upload_id`, `parts`，合并素材分段 |
 | POST | `/api/media/upload` | 提交素材元数据，JSON body 来自素材表单 |
 | POST | `/api/media/{mediaId}/replace-source` | JSON `token`, `media_url`, `file_size`，完成素材换源 |
-| POST | `/api/image/upload` | 图片上传 |
+| POST | `/api/image/upload` | multipart/form-data：`token`、`file_img`（JPEG/PNG/GIF/WebP）；读取 `data.image_url` 或 `image_url` |
 
 上传总体流程是客户端先向 API 申请签名地址，再直传对象存储，最后调用完成/更新端点。签名响应、分段大小与合并字段应按 API 响应驱动，不能从静态 URL 假设。
 
@@ -216,7 +220,7 @@
 `client.moderation` 的审核队列与决定方法按官网前端路由、参数和响应列表键建模。当前可用账号不具备审核员权限，队列读取实测返回 HTTP 403 `not_reviewer`，所以成功队列响应及批准、驳回操作均未实测。审核通知日志和未读计数的认证态只读响应已确认。队列与决定方法的字段仍以官网前端观察为依据，服务端成功响应尚待审核员账号验证。
 
 | GET/PATCH | `/api/im/conversations`, `/api/im/conversations/{uid}/messages`, `/api/im/unread-count` | 私信会话列表、会话消息和未读数 |
-| GET/DELETE | `/api/im/messages`, `/api/im/messages/{id}` | 系统消息列表与删除指定消息。删除时 JSON body 含 `token` |
+| POST/DELETE | `/api/im/messages`, `/api/im/messages/{id}` | 发送与删除指定消息。删除时 JSON body 含 `token` |
 | GET/PATCH | `/api/im/comment-replies`, `/api/im/comment-replies/unread-count`, `/api/im/comment-replies/{id}/read`, `/api/im/comment-replies/read-all` | 评论回复通知和已读状态 |
 | GET/PATCH | `/api/im/mentions`, `/api/im/mentions/unread-count`, `/api/im/mentions/{id}/read`, `/api/im/mentions/read-all` | @提及通知和已读状态 |
 | GET | `/api/system/legal-documents` | 法律文件 URL 清单 |

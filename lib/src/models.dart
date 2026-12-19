@@ -117,13 +117,42 @@ Map<String, dynamic> _prepareApiModelJson(
   return prepared;
 }
 
+/// OTTOhub experience tiers. A missing experience value is not level zero.
+enum UserLevel {
+  zero('ZERO', 0),
+  uno('UNO', 50),
+  due('DUE', 500),
+  tre('TRE', 1000),
+  quattro('QUATTRO', 3000),
+  cinque('CINQUE', 8000),
+  sei('SEI', 15000),
+  sette('SETTE', 30000),
+  otto('OTTO', 80000);
+
+  const UserLevel(this.label, this.minimum);
+  final String label;
+  final int minimum;
+  UserLevel? get next => index + 1 < values.length ? values[index + 1] : null;
+
+  static UserLevel fromExperience(int experience) => values.lastWhere(
+    (tier) => tier.minimum <= experience,
+    orElse: () => zero,
+  );
+}
+
 /// Preserves response fields while offering typed accessors for known fields.
 class ApiObject {
+  /// Available for records with author experience, including profiles.
+  UserLevel? get userLevel {
+    final points = integer('experience');
+    return points == null ? null : UserLevel.fromExperience(points);
+  }
+
   /// Creates a model from a JSON object.
   ApiObject(JsonObject json, {this.parsingMode = JsonParsingMode.lenient})
     : json = UnmodifiableMapView(json);
 
-  /// Original response fields, including fields unknown to this SDK version.
+  /// Decoded fields including unknown keys. See [ApiResponse.raw] for unfiltered input.
   final JsonObject json;
 
   /// JSON compatibility mode used to parse this model.
@@ -298,6 +327,9 @@ class Post extends ApiObject {
 
 /// Generic model for a user profile or user-list entry.
 class User extends ApiObject {
+  String? get honour => string('honour');
+  int? get experience => integer('experience');
+
   /// Creates a user model.
   User(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : _fields = _UserFields.fromJson(json, parsingMode: parsingMode);
@@ -1335,7 +1367,8 @@ class _UserFields {
     required JsonParsingMode parsingMode,
   }) => _$UserFieldsFromJson(
     _prepareApiModelJson(
-      json,
+      // The inbox supplies numeric UIDs while user search can supply strings.
+      json['uid'] is int ? {...json, 'uid': json['uid'].toString()} : json,
       parsingMode: parsingMode,
       stringFields: {'uid', 'username', 'avatar_url'},
     ),

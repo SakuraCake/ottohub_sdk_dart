@@ -132,13 +132,72 @@ class UploadService extends _ApiService {
     query: tokenQuery({'media_id': mediaId, 'extension': extension}),
   );
 
-  Future<ApiResponse<ApiObject>> requestImageUpload(JsonObject fields) =>
-      object(
+  /// Upload an inline image to OTTOhub without forwarding the original filename.
+  Future<ApiResponse<ApiObject>> uploadImage({
+    required Stream<List<int>> bytes,
+    required int contentLength,
+    required String contentType,
+    OttohubCancellationToken? cancellationToken,
+  }) {
+    if (contentLength <= 0) {
+      throw ArgumentError.value(contentLength, 'contentLength');
+    }
+    final extension = switch (contentType) {
+      'image/jpeg' => 'jpg',
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      'image/gif' => 'gif',
+      _ => throw ArgumentError.value(contentType, 'contentType'),
+    };
+    return _imageRequest(
+      http.MultipartFile(
+        'file_img',
+        bytes,
+        contentLength,
+        filename: 'image.$extension',
+        contentType: http.MediaType.parse(contentType),
+      ),
+      cancellationToken,
+    );
+  }
+
+  /// Preserves legacy JSON requests and accepts a multipart file in file_img.
+  @Deprecated('Use uploadImage for multipart image uploads.')
+  Future<ApiResponse<ApiObject>> requestImageUpload(JsonObject fields) {
+    final file = fields['file_img'];
+    if (file is! http.MultipartFile) {
+      return object(
         method: 'POST',
         path: '/api/image/upload',
         model: ApiObject.new,
         body: tokenBody(fields),
       );
+    }
+    if (file.field != 'file_img') {
+      throw ArgumentError('Expected the multipart field file_img.');
+    }
+    return _imageRequest(file, null);
+  }
+
+  Future<ApiResponse<ApiObject>> _imageRequest(
+    http.MultipartFile image,
+    OttohubCancellationToken? cancellationToken,
+  ) {
+    final token = client.token;
+    if (token == null || token.trim().isEmpty) {
+      throw StateError('Login required.');
+    }
+    return client._request(
+      method: 'POST',
+      path: '/api/image/upload',
+      body: (token: token, image: image),
+      cancellationToken: cancellationToken,
+      decode: (value) => ApiObject(
+        asJsonObject(value),
+        parsingMode: client.options.jsonParsingMode,
+      ),
+    );
+  }
 
   /// Streams bytes to a storage URL returned by a presigned endpoint.
   Future<void> putPresigned({

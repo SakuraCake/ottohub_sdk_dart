@@ -37,6 +37,8 @@ class _ApiService {
     required String path,
     required String listKey,
     required _ModelDecoder<T> model,
+    String? alternateListKey,
+    List<String> singletonKeys = const [],
     String? totalKey,
     ApiHost host = ApiHost.main,
     Map<String, Object?>? query,
@@ -57,8 +59,15 @@ class _ApiService {
         throw FormatException('Expected an object for $path response data.');
       }
       final data = value is Map ? asJsonObject(value) : <String, Object?>{};
-      final rawList = data[listKey];
-      if (parsingMode == JsonParsingMode.strict && !data.containsKey(listKey)) {
+      final key = alternateListKey != null && !data.containsKey(listKey)
+          ? alternateListKey
+          : listKey;
+      final single =
+          !data.containsKey(key) && singletonKeys.any(data.containsKey);
+      final rawList = single ? [data] : data[key];
+      if (parsingMode == JsonParsingMode.strict &&
+          !single &&
+          !data.containsKey(key)) {
         throw FormatException('Missing "$listKey" in $path response.');
       }
       if (parsingMode == JsonParsingMode.strict && rawList is! List) {
