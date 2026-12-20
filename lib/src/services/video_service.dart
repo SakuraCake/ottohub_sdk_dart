@@ -2,6 +2,7 @@ part of '../client.dart';
 
 /// Video feeds, details, engagement, history, drafts, and staff endpoints.
 class VideoService extends _ApiService {
+  /// Creates the video API for [client]. See [OttohubClient.videos].
   VideoService(super.client);
 
   /// Creates an infinite-loading pager for the new-video feed.
@@ -32,6 +33,7 @@ class VideoService extends _ApiService {
     );
   }
 
+  /// Loads the new-video feed, with an optional server-defined [type] filter.
   Future<ApiResponse<ApiPage<Video>>> listNew({
     int offset = 0,
     int limit = 20,
@@ -46,6 +48,7 @@ class VideoService extends _ApiService {
     cancellationToken: cancellationToken,
   );
 
+  /// Loads popular videos for the server-defined [timeLimit] window.
   Future<ApiResponse<ApiPage<Video>>> popular({
     required int timeLimit,
     int? timeStart,
@@ -64,6 +67,7 @@ class VideoService extends _ApiService {
     }),
   );
 
+  /// Loads a page of recommended videos.
   Future<ApiResponse<ApiPage<Video>>> recommended({
     int offset = 0,
     int limit = 20,
@@ -75,7 +79,7 @@ class VideoService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
-  /// Mobile feed endpoint confirmed by anonymous read-only probing.
+  /// Loads the video feed used by the Android client.
   Future<ApiResponse<ApiPage<Video>>> feed({
     int offset = 0,
     int limit = 20,
@@ -88,6 +92,7 @@ class VideoService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit, ...filters}),
   );
 
+  /// Requests up to [limit] random videos.
   Future<ApiResponse<ApiPage<Video>>> random({
     int limit = 1,
     Iterable<String>? exclude,
@@ -99,6 +104,7 @@ class VideoService extends _ApiService {
     query: {'num': limit, if (exclude != null) 'exclude': exclude.join(',')},
   );
 
+  /// Lists videos in the category identified by [type].
   Future<ApiResponse<ApiPage<Video>>> category({
     required String type,
     int offset = 0,
@@ -111,6 +117,7 @@ class VideoService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Searches videos for [searchTerm] with offset pagination.
   Future<ApiResponse<ApiPage<Video>>> search({
     required String searchTerm,
     int offset = 0,
@@ -129,6 +136,9 @@ class VideoService extends _ApiService {
     },
   );
 
+  /// Reads a video by [videoId].
+  ///
+  /// Set [noHistory] to request details without recording a history entry.
   Future<ApiResponse<Video>> detail(String videoId, {bool noHistory = false}) =>
       object(
         method: 'GET',
@@ -137,6 +147,7 @@ class VideoService extends _ApiService {
         query: tokenQuery({'no_history': noHistory ? 1 : null}),
       );
 
+  /// Lists videos related to [videoId].
   Future<ApiResponse<ApiPage<Video>>> related(
     String videoId, {
     int offset = 0,
@@ -149,6 +160,7 @@ class VideoService extends _ApiService {
     query: {'offset': offset, 'num': limit},
   );
 
+  /// Lists videos published by [userId].
   Future<ApiResponse<ApiPage<Video>>> byUser(
     String userId, {
     int offset = 0,
@@ -162,6 +174,7 @@ class VideoService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit, ...filters}),
   );
 
+  /// Sends a like action for [videoId] as the current account.
   Future<ApiResponse<ApiObject>> like(String videoId) => object(
     method: 'POST',
     path: '/api/video/like/${Uri.encodeComponent(videoId)}',
@@ -169,6 +182,7 @@ class VideoService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Sends a favorite action for [videoId] as the current account.
   Future<ApiResponse<ApiObject>> favorite(String videoId) => object(
     method: 'POST',
     path: '/api/video/favorite/${Uri.encodeComponent(videoId)}',
@@ -176,6 +190,7 @@ class VideoService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Lists the current account's favorited videos.
   Future<ApiResponse<ApiPage<Video>>> favoriteList({
     int offset = 0,
     int limit = 20,
@@ -187,6 +202,7 @@ class VideoService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Lists the current account's video viewing history.
   Future<ApiResponse<ApiPage<Video>>> historyList({
     int offset = 0,
     int limit = 20,
@@ -198,6 +214,7 @@ class VideoService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Removes entries for [videoIds] or clears video history with [clearAll].
   Future<ApiResponse<ApiObject>> deleteHistory({
     Iterable<String>? videoIds,
     bool clearAll = false,
@@ -211,6 +228,7 @@ class VideoService extends _ApiService {
     }),
   );
 
+  /// Records the playback position [lastWatchSecond] in seconds for [videoId].
   Future<ApiResponse<ApiObject>> recordWatchPosition({
     required String videoId,
     required num lastWatchSecond,
@@ -221,6 +239,7 @@ class VideoService extends _ApiService {
     body: tokenBody({'vid': videoId, 'last_watch_second': lastWatchSecond}),
   );
 
+  /// Lists videos in the current account's creator dashboard.
   Future<ApiResponse<ApiPage<Video>>> manageList({
     int offset = 0,
     int limit = 20,
@@ -233,6 +252,7 @@ class VideoService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit, ...filters}),
   );
 
+  /// Deletes the video identified by [videoId].
   Future<ApiResponse<ApiObject>> delete(String videoId) => object(
     method: 'DELETE',
     path: '/api/video/${Uri.encodeComponent(videoId)}',
@@ -240,7 +260,9 @@ class VideoService extends _ApiService {
     body: tokenBody(),
   );
 
-  /// Accepts the web single-draft response as well as paged draft lists.
+  /// Lists the current account's video drafts.
+  ///
+  /// A single draft object from the web endpoint is returned as a one-item page.
   Future<ApiResponse<ApiPage<ApiObject>>> drafts({
     int offset = 0,
     int limit = 20,
@@ -259,6 +281,7 @@ class VideoService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Creates a video draft from [fields].
   Future<ApiResponse<ApiObject>> createDraft(JsonObject fields) => object(
     method: 'POST',
     path: '/api/video/draft',
@@ -266,6 +289,7 @@ class VideoService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Updates a video draft using [fields].
   Future<ApiResponse<ApiObject>> updateDraft(JsonObject fields) => object(
     method: 'PUT',
     path: '/api/video/draft',
@@ -273,6 +297,7 @@ class VideoService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Deletes the video draft identified in [fields].
   Future<ApiResponse<ApiObject>> deleteDraft(JsonObject fields) => object(
     method: 'DELETE',
     path: '/api/video/draft',
@@ -280,6 +305,7 @@ class VideoService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Submits a video draft for publication using [fields].
   Future<ApiResponse<ApiObject>> publishDraft(JsonObject fields) => object(
     method: 'POST',
     path: '/api/video/draft/publish',
@@ -287,6 +313,7 @@ class VideoService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Lists staff credited on [videoId].
   Future<ApiResponse<ApiPage<ApiObject>>> staff(String videoId) => page(
     method: 'GET',
     path: '/api/video/staff/${Uri.encodeComponent(videoId)}',
@@ -295,6 +322,7 @@ class VideoService extends _ApiService {
     query: tokenQuery(null),
   );
 
+  /// Updates the staff assignments for [videoId] using [staff].
   Future<ApiResponse<ApiObject>> updateStaff(
     String videoId,
     JsonObject staff,
@@ -305,6 +333,7 @@ class VideoService extends _ApiService {
     body: tokenBody({'staff': staff}),
   );
 
+  /// Lists video staff invitations for the current account.
   Future<ApiResponse<ApiPage<ApiObject>>> staffInvites({
     int offset = 0,
     int limit = 20,
@@ -316,6 +345,7 @@ class VideoService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Sends an `accept`, `reject`, or `reinvite` [action] for [inviteId].
   Future<ApiResponse<ApiObject>> respondToStaffInvite(
     String inviteId, {
     required String action,

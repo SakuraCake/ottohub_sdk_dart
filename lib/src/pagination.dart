@@ -15,6 +15,14 @@ typedef ApiHasMore<T> = bool Function(ApiPage<T> page, int nextOffset);
 typedef ApiItemKey<T> = Object? Function(T item);
 
 /// Accumulates offset-based API pages for paged and infinite-scroll views.
+///
+/// Call [loadNextPage] for the initial load, [loadIfNeeded] while scrolling,
+/// and [refresh] to reload from [initialOffset]. Read the latest [items]
+/// snapshot when [onChanged] fires. Call [dispose] when leaving the view.
+///
+/// The next offset advances by [pageSize]. Continuation uses [hasMoreWhen],
+/// then [ApiPage.hasMore], then the last known [totalCount]. When those are
+/// unavailable, a full page allows another load.
 class ApiPager<T> {
   /// Creates a pager. [loader] adapts the target endpoint to offset and limit.
   ApiPager({
@@ -49,7 +57,7 @@ class ApiPager<T> {
     }
   }
 
-  /// Fetches a page. Adapt page-based or cursor-based APIs in this callback.
+  /// Fetches a page at the requested offset and limit.
   final ApiPageLoader<T> loader;
 
   /// Requested number of items per page.
@@ -67,7 +75,7 @@ class ApiPager<T> {
   /// Cancels the active loader request during refresh or disposal.
   final void Function()? cancelInFlight;
 
-  /// Overrides the default short-page or total-count end detection.
+  /// Overrides continuation detection using the loaded page and next offset.
   final ApiHasMore<T>? hasMoreWhen;
 
   /// Enables duplicate removal when a non-null key is returned.
@@ -222,6 +230,10 @@ class ApiPager<T> {
 }
 
 /// Loads APIs that use one-based page numbers and page sizes.
+///
+/// Call [loadNextPage] to start loading and [refresh] to reload [initialPage].
+/// Each successful load advances [nextPage] by one. Call [dispose] when the
+/// view no longer needs the pager.
 class ApiPageNumberPager<T> {
   /// Creates a page-number pager.
   ApiPageNumberPager({
@@ -283,7 +295,8 @@ class ApiPageNumberPager<T> {
   /// Cancels the active loader request during refresh or disposal.
   final void Function()? cancelInFlight;
 
-  /// Overrides the default short-page or total-count end detection.
+  /// Overrides continuation detection. The second argument is the cumulative
+  /// offset relative to [initialPage], measured in items.
   final ApiHasMore<T>? hasMoreWhen;
 
   /// Enables duplicate removal when a non-null key is returned.
@@ -319,6 +332,8 @@ class ApiPageNumberPager<T> {
   Object? get error => _pager.error;
 
   /// Requests the next page. Concurrent calls share the same request.
+  ///
+  /// A request failure sets [error] and completes the returned future with it.
   Future<void> loadNextPage() => _pager.loadNextPage();
 
   /// Loads another page when the view has at most [preloadThreshold] items
@@ -366,6 +381,11 @@ class ApiCursorPage<T, C> {
 }
 
 /// Accumulates cursor-based API pages for history and infinite-scroll views.
+///
+/// The loader uses [initialCursor] for the first request and returns the
+/// continuation cursor in [ApiCursorPage.nextCursor]. Loading stops when
+/// [ApiCursorPage.hasMore] is false or the returned cursor repeats the cursor
+/// sent for that page. Call [dispose] when the view no longer needs the pager.
 class ApiCursorPager<T, C> {
   /// Creates a cursor pager.
   ApiCursorPager({
@@ -452,6 +472,8 @@ class ApiCursorPager<T, C> {
   Object? get error => _error;
 
   /// Requests the next page. Concurrent calls share the same request.
+  ///
+  /// A request failure sets [error] and completes the returned future with it.
   Future<void> loadNextPage() {
     if (_isDisposed) return Future<void>.value();
     final currentRequest = _inFlight;

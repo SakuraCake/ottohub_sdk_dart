@@ -2,9 +2,12 @@ part of '../client.dart';
 
 /// OTTOchat REST APIs and WebSocket connection setup.
 class ChatService extends _ApiService {
+  /// Creates the OTTOchat API for [client]. See [OttohubClient.chat].
   ChatService(super.client);
 
-  /// Loads room history together with room and pinned-announcement metadata.
+  /// Loads messages together with room and pinned-announcement metadata.
+  ///
+  /// Pass [beforeId] to load messages older than a previously seen message.
   Future<ApiResponse<ChatRoomHistory>> roomHistory(
     String room, {
     int limit = 50,
@@ -21,6 +24,9 @@ class ChatService extends _ApiService {
     ),
   );
 
+  /// Exchanges [mainToken] or [OttohubClient.token] for chat credentials.
+  ///
+  /// Stores the chat token from the response in [OttohubClient.chatToken].
   Future<ApiResponse<ApiObject>> exchangeToken({String? mainToken}) =>
       object(
         method: 'POST',
@@ -34,6 +40,7 @@ class ChatService extends _ApiService {
         return response;
       });
 
+  /// Reads the account associated with [OttohubClient.chatToken].
   Future<ApiResponse<ApiObject>> me() => call(
     method: 'GET',
     path: '/api/auth/me',
@@ -42,6 +49,7 @@ class ChatService extends _ApiService {
     headers: _authHeaders,
   );
 
+  /// Logs out of OTTOchat and clears [OttohubClient.chatToken] on success.
   Future<ApiResponse<ApiObject>> logout() =>
       call(
         method: 'POST',
@@ -54,6 +62,9 @@ class ChatService extends _ApiService {
         return response;
       });
 
+  /// Lists messages in [room], optionally loading messages older than [beforeId].
+  ///
+  /// Use [roomHistory] when you also need the room's pinned announcement.
   Future<ApiResponse<ApiPage<ChatMessage>>> roomMessages(
     String room, {
     int limit = 50,
@@ -67,10 +78,11 @@ class ChatService extends _ApiService {
     cancellationToken: cancellationToken,
   );
 
-  /// Creates a cursor pager for room history. The API sends the previous
-  /// message id as [before_id], so [cursorFromPage] should return the oldest
-  /// message id from each decoded page when the server does not return an
-  /// explicit `next_cursor` field.
+  /// Creates a cursor pager for room history.
+  ///
+  /// When the server omits `next_cursor`, [cursorFromPage] should return the
+  /// oldest message ID in the page or null when there is no next page. The
+  /// pager sends that cursor as `before_id`.
   ApiCursorPager<ChatMessage, String> roomMessagesPager(
     String room, {
     required String? Function(ApiPage<ChatMessage> page) cursorFromPage,
@@ -109,6 +121,7 @@ class ChatService extends _ApiService {
     );
   }
 
+  /// Suggests matching usernames for OTTOchat mentions.
   Future<ApiResponse<ApiPage<User>>> matchUsernames({
     required String match,
     int limit = 10,
@@ -122,44 +135,56 @@ class ChatService extends _ApiService {
     headers: _authHeaders,
   );
 
+  /// Reads the current OTTOchat account's block list.
   Future<ApiResponse<ApiPage<ChatBlock>>> blocks() =>
       _chatPage('/api/blocks', listKey: 'block_list', model: ChatBlock.new);
 
+  /// Blocks [userId] for the current OTTOchat account.
   Future<ApiResponse<ApiObject>> addBlock(String userId) =>
       _chatObject('POST', '/api/blocks', body: {'uid': userId});
 
+  /// Removes [userId] from the current OTTOchat account's block list.
   Future<ApiResponse<ApiObject>> removeBlock(String userId) =>
       _chatObject('DELETE', '/api/blocks/${Uri.encodeComponent(userId)}');
 
+  /// Requests deletion of chat message [id] as the current account.
   Future<ApiResponse<ApiObject>> deleteMessage(String id) =>
       _chatObject('DELETE', '/api/messages/${Uri.encodeComponent(id)}');
 
+  /// Deletes chat message [id] through the OTTOchat administrator API.
   Future<ApiResponse<ApiObject>> adminDeleteMessage(String id) =>
       _chatObject('DELETE', '/api/admin/messages/${Uri.encodeComponent(id)}');
 
+  /// Lists the terms configured for OTTOchat moderation.
   Future<ApiResponse<ApiPage<ApiObject>>> sensitiveWords() => _chatPage(
     '/api/admin/sensitive-words',
     listKey: 'sensitive_words',
     model: ApiObject.new,
   );
 
+  /// Adds a term to the OTTOchat moderation list using [fields].
   Future<ApiResponse<ApiObject>> addSensitiveWord(JsonObject fields) =>
       _chatObject('POST', '/api/admin/sensitive-words', body: fields);
 
+  /// Deletes the OTTOchat moderation term identified by [id].
   Future<ApiResponse<ApiObject>> deleteSensitiveWord(String id) => _chatObject(
     'DELETE',
     '/api/admin/sensitive-words/${Uri.encodeComponent(id)}',
   );
 
+  /// Lists the configured OTTOchat mutes.
   Future<ApiResponse<ApiPage<ApiObject>>> mutes() =>
       _chatPage('/api/admin/mutes', listKey: 'mutes', model: ApiObject.new);
 
+  /// Creates an OTTOchat mute using [fields].
   Future<ApiResponse<ApiObject>> addMute(JsonObject fields) =>
       _chatObject('POST', '/api/admin/mutes', body: fields);
 
+  /// Removes the OTTOchat mute identified by [id].
   Future<ApiResponse<ApiObject>> removeMute(String id) =>
       _chatObject('DELETE', '/api/admin/mutes/${Uri.encodeComponent(id)}');
 
+  /// Sets the pinned announcement for [room] using [fields].
   Future<ApiResponse<ApiObject>> setRoomAnnouncement(
     String room,
     JsonObject fields,
@@ -169,12 +194,17 @@ class ChatService extends _ApiService {
     body: fields,
   );
 
+  /// Clears the pinned announcement for [room].
   Future<ApiResponse<ApiObject>> clearRoomAnnouncement(String room) =>
       _chatObject(
         'DELETE',
         '/api/admin/rooms/${Uri.encodeComponent(room)}/announcement',
       );
 
+  /// Opens the WebSocket for [room] using [OttohubClient.chatToken].
+  ///
+  /// Throws [StateError] if a chat token has not been set. Close the returned
+  /// [OttohubChatConnection] when finished.
   OttohubChatConnection connect(String room) {
     final token = client.chatToken;
     if (token == null || token.isEmpty) {

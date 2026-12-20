@@ -8,6 +8,7 @@ class MarkdownText {
   /// Original Markdown source returned by the API.
   final String source;
 
+  /// Returns the Markdown [source].
   @override
   String toString() => source;
 }

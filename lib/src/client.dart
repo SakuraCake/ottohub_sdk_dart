@@ -32,8 +32,16 @@ part 'services/live_service.dart';
 const _cancellationZoneKey = Object();
 
 /// Cross-platform client for OTTOhub REST and chat APIs.
+///
+/// Each client keeps its own main-site, chat, and live-platform credentials in
+/// memory. Use a separate client for each concurrent account session. Close
+/// its WebSocket connections and call [close] when the session ends.
 class OttohubClient {
-  /// Creates a client. [options] requires explicit timeout and retry policy.
+  /// Creates a client with explicit timeout and retry settings in [options].
+  ///
+  /// Provide [token], [chatToken], or [liveToken] to use stored credentials.
+  /// Use [AuthService.restoreSession] or [OtooLiveService.restoreSession] to
+  /// validate the corresponding token and fetch the account profile or state.
   OttohubClient({
     required this.options,
     String? token,
@@ -103,7 +111,7 @@ class OttohubClient {
   /// Moderation and reporting APIs.
   late final ModerationService moderation;
 
-  /// System messages and notifications.
+  /// Private conversations, system notices, and inbox notifications.
   late final MessageService messages;
 
   /// Chat REST and WebSocket APIs.
@@ -121,14 +129,18 @@ class OttohubClient {
   /// Compatibility alias for [otooLive].
   OtooLiveService get live => otooLive;
 
-  /// Main-site token held in memory only.
   String? _token;
   int _tokenGeneration = 0;
 
+  /// The main-site token held in memory, or `null` for an anonymous session.
   String? get token => _token;
 
   void _invalidateResponseCache() => _engine.invalidateCache();
 
+  /// Changes the main-site token and clears the chat token and response cache.
+  ///
+  /// Assign `null` to clear the local main-site session. Assigning the current
+  /// value has no effect.
   set token(String? value) {
     if (_token == value) return;
     _token = value;
@@ -137,23 +149,33 @@ class OttohubClient {
     _invalidateResponseCache();
   }
 
-  /// Chat token held in memory only.
   String? _chatToken;
 
+  /// The OTTOchat token held in memory, or `null` if no token is available.
+  ///
+  /// Use [ChatService.exchangeToken] to obtain a token from a main-site session.
   String? get chatToken => _chatToken;
 
+  /// Changes the OTTOchat token and clears the response cache.
+  ///
+  /// Assign `null` to clear the local chat session. Assigning the current value
+  /// has no effect.
   set chatToken(String? value) {
     if (_chatToken == value) return;
     _chatToken = value;
     _invalidateResponseCache();
   }
 
-  /// Independent third-party live-platform token held in memory only.
   String? _liveToken;
   int _liveTokenGeneration = 0;
 
+  /// The independent `otoo.live` token held in memory, if available.
   String? get liveToken => _liveToken;
 
+  /// Changes the `otoo.live` token and clears the response cache.
+  ///
+  /// Assign `null` to clear the local live session. Assigning the current value
+  /// has no effect.
   set liveToken(String? value) {
     if (_liveToken == value) return;
     _liveToken = value;
@@ -164,8 +186,9 @@ class OttohubClient {
   /// Closes the configured HTTP transport and releases its owned resources.
   ///
   /// The default transport is owned by the SDK and is closed here. A supplied
-  /// [http.Client] remains caller-owned. A supplied [OttohubHttpTransport] is
+  /// [http.Client] remains caller-owned. A supplied `OttohubHttpTransport` is
   /// closed here, so its resources should be dedicated to this client.
+  /// Close active [OttohubChatConnection] instances separately.
   void close() {
     if (_closed) return;
     _closed = true;
@@ -205,10 +228,11 @@ class OttohubClient {
     );
   }
 
-  /// Runs typed service calls inside a cancellation scope.
+  /// Runs [operation] with a default cancellation token for SDK HTTP requests.
   ///
-  /// Every SDK HTTP request started by [operation] uses [cancellationToken],
-  /// including methods that do not expose a token parameter directly.
+  /// Requests in the scope use [cancellationToken] unless the method receives
+  /// an explicit token. Cancelling the token ends pending SDK requests with
+  /// [OttohubCancelledException]. Close chat WebSockets independently.
   Future<T> withCancellationToken<T>(
     OttohubCancellationToken cancellationToken,
     Future<T> Function() operation,
@@ -253,15 +277,36 @@ class OttohubClient {
 }
 
 /// Identifies one of the OTTOhub HTTP API services.
-enum ApiHost { main, chat, download, live }
+enum ApiHost {
+  /// Main site, configured by [OttohubOptions.apiBaseUri].
+  main,
+
+  /// OTTOchat, configured by [OttohubOptions.chatBaseUri].
+  chat,
+
+  /// Download center, configured by [OttohubOptions.downloadBaseUri].
+  download,
+
+  /// Independent `otoo.live` platform, configured by [OttohubOptions.liveBaseUri].
+  live,
+}
 
 /// Generic request API for uncovered or newly added routes.
 class RawApi {
+  /// Wraps the given client for low-level requests. See [OttohubClient.raw].
   RawApi(this._client);
 
   final OttohubClient _client;
 
   /// Sends an API request and returns its decoded response envelope.
+  ///
+  /// [path] is resolved from the root of [host]. Non-null [query] values are
+  /// converted to strings and merged with any query parameters in [path].
+  /// [body] uses JSON encoding by default. Set [formEncoded] to encode a map
+  /// as form data.
+  ///
+  /// Supply endpoint credentials explicitly through [headers], [query], or
+  /// [body]. An explicit [cancellationToken] overrides the client's scope.
   Future<ApiResponse<Object?>> request({
     required String method,
     required String path,
@@ -286,17 +331,20 @@ class RawApi {
 
 /// WebSocket message stream for OTTOchat.
 class OttohubChatConnection {
+  /// Wraps an existing channel. Use [ChatService.connect] to open a room.
   OttohubChatConnection(this._channel);
 
   final WebSocketChannel _channel;
 
-  /// Incoming frames.
+  /// Incoming WebSocket frames as delivered by the channel.
+  ///
+  /// Decode text frames as JSON when the chat protocol calls for it.
   Stream<Object?> get stream => _channel.stream;
 
   /// Sends a JSON-encoded chat frame.
   void send(JsonObject message) => _channel.sink.add(jsonEncode(message));
 
-  /// Closes the channel.
+  /// Closes the channel with optional WebSocket close [code] and [reason].
   Future<void> close([int? code, String? reason]) =>
       _channel.sink.close(code, reason);
 }

@@ -2,8 +2,13 @@ part of '../client.dart';
 
 /// Presigned upload endpoints and direct-to-storage transfers.
 class UploadService extends _ApiService {
+  /// Creates the upload API for [client]. See [OttohubClient.uploads].
   UploadService(super.client);
 
+  /// Requests a signed storage URL for a new video file.
+  ///
+  /// Transfer the file to the returned URL with [putPresigned] or
+  /// [putPresignedBytes].
   Future<ApiResponse<PresignedUpload>> requestVideoUpload({
     required String extension,
   }) => object(
@@ -13,6 +18,7 @@ class UploadService extends _ApiService {
     query: tokenQuery({'extension': extension}),
   );
 
+  /// Requests [partCount] signed URLs for a new multipart video upload.
   Future<ApiResponse<MultipartPresignedUpload>> requestMultipartVideoUpload({
     required String extension,
     required int partCount,
@@ -23,6 +29,7 @@ class UploadService extends _ApiService {
     query: tokenQuery({'extension': extension, 'part_count': partCount}),
   );
 
+  /// Requests a signed URL for a new video's cover image.
   Future<ApiResponse<PresignedUpload>> requestVideoCoverUpload({
     required String extension,
   }) => object(
@@ -32,6 +39,7 @@ class UploadService extends _ApiService {
     query: tokenQuery({'extension': extension}),
   );
 
+  /// Requests a signed URL for replacing [videoId]'s cover image.
   Future<ApiResponse<PresignedUpload>> requestVideoUpdateCoverUpload({
     required String videoId,
     required String extension,
@@ -42,6 +50,7 @@ class UploadService extends _ApiService {
     query: tokenQuery({'vid': videoId, 'extension': extension}),
   );
 
+  /// Requests a signed URL for replacing the file of an existing [videoId].
   Future<ApiResponse<PresignedUpload>> requestVideoReplacementUpload({
     required String videoId,
     required String extension,
@@ -52,6 +61,7 @@ class UploadService extends _ApiService {
     query: tokenQuery({'vid': videoId, 'extension': extension}),
   );
 
+  /// Requests signed part URLs for replacing the file of [videoId].
   Future<ApiResponse<MultipartPresignedUpload>>
   requestMultipartVideoReplacementUpload({
     required String videoId,
@@ -68,6 +78,7 @@ class UploadService extends _ApiService {
     }),
   );
 
+  /// Requests a signed URL for a new media-library file.
   Future<ApiResponse<PresignedUpload>> requestMediaUpload({
     required String extension,
   }) => object(
@@ -77,6 +88,7 @@ class UploadService extends _ApiService {
     query: tokenQuery({'extension': extension}),
   );
 
+  /// Requests [partCount] signed URLs for a new multipart media upload.
   Future<ApiResponse<MultipartPresignedUpload>> requestMultipartMediaUpload({
     required String extension,
     required int partCount,
@@ -87,6 +99,7 @@ class UploadService extends _ApiService {
     query: tokenQuery({'extension': extension, 'part_count': partCount}),
   );
 
+  /// Requests a signed URL for a new media-library cover.
   Future<ApiResponse<PresignedUpload>> requestMediaCoverUpload({
     required String extension,
   }) => object(
@@ -96,6 +109,7 @@ class UploadService extends _ApiService {
     query: tokenQuery({'extension': extension}),
   );
 
+  /// Requests a signed URL for replacing the file of [mediaId].
   Future<ApiResponse<PresignedUpload>> requestMediaReplacementUpload({
     required String mediaId,
     required String extension,
@@ -106,6 +120,7 @@ class UploadService extends _ApiService {
     query: tokenQuery({'media_id': mediaId, 'extension': extension}),
   );
 
+  /// Requests signed part URLs for replacing the file of [mediaId].
   Future<ApiResponse<MultipartPresignedUpload>>
   requestMultipartMediaReplacementUpload({
     required String mediaId,
@@ -122,6 +137,7 @@ class UploadService extends _ApiService {
     }),
   );
 
+  /// Requests a signed URL for replacing [mediaId]'s cover.
   Future<ApiResponse<PresignedUpload>> requestMediaUpdateCoverUpload({
     required String mediaId,
     required String extension,
@@ -132,7 +148,15 @@ class UploadService extends _ApiService {
     query: tokenQuery({'media_id': mediaId, 'extension': extension}),
   );
 
-  /// Upload an inline image to OTTOhub without forwarding the original filename.
+  /// Uploads an inline image using a generated filename.
+  ///
+  /// Requires a signed-in main-site account and the exact, positive
+  /// [contentLength] in bytes. [contentType] must be `image/jpeg`, `image/png`,
+  /// `image/gif`, or `image/webp`. The result's [ApiObject.json] contains the
+  /// endpoint's response fields, including `image_url` when supplied.
+  ///
+  /// The transfer uses [OttohubOptions.uploadTimeout] and consumes [bytes]
+  /// once. To try again after failure, supply a fresh stream.
   Future<ApiResponse<ApiObject>> uploadImage({
     required Stream<List<int>> bytes,
     required int contentLength,
@@ -200,6 +224,9 @@ class UploadService extends _ApiService {
   }
 
   /// Streams bytes to a storage URL returned by a presigned endpoint.
+  ///
+  /// Supply the exact byte count in [contentLength] and any [headers] required
+  /// by the signed URL. The transfer uses [OttohubOptions.uploadTimeout].
   Future<void> putPresigned({
     required Uri uri,
     required Stream<List<int>> bytes,
@@ -219,6 +246,8 @@ class UploadService extends _ApiService {
   }
 
   /// Uploads an in-memory byte buffer to a presigned storage URL.
+  ///
+  /// This is [putPresigned] with the content length taken from [bytes].
   Future<void> putPresignedBytes({
     required Uri uri,
     required List<int> bytes,
@@ -234,6 +263,7 @@ class UploadService extends _ApiService {
     cancellationToken: cancellationToken,
   );
 
+  /// Finalizes a multipart video upload after all parts have been transferred.
   Future<ApiResponse<ApiObject>> completeVideoMultipart(JsonObject fields) =>
       object(
         method: 'POST',
@@ -242,6 +272,7 @@ class UploadService extends _ApiService {
         body: tokenBody(fields),
       );
 
+  /// Finalizes a multipart media upload after all parts have been transferred.
   Future<ApiResponse<ApiObject>> completeMediaMultipart(JsonObject fields) =>
       object(
         method: 'POST',
@@ -250,6 +281,8 @@ class UploadService extends _ApiService {
         body: tokenBody(fields),
       );
 
+  /// Creates a media-library record with the uploaded object and metadata in
+  /// [fields].
   Future<ApiResponse<ApiObject>> submitMedia(JsonObject fields) => object(
     method: 'POST',
     path: '/api/media/upload',
@@ -257,6 +290,7 @@ class UploadService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Updates [mediaId] to point to the uploaded [mediaUrl] of [fileSize] bytes.
   Future<ApiResponse<ApiObject>> replaceMediaSource({
     required String mediaId,
     required String mediaUrl,
@@ -268,6 +302,7 @@ class UploadService extends _ApiService {
     body: tokenBody({'media_url': mediaUrl, 'file_size': fileSize}),
   );
 
+  /// Updates the storage metadata of [videoId] using [fields].
   Future<ApiResponse<ApiObject>> updateVideoStorage({
     required String videoId,
     required JsonObject fields,

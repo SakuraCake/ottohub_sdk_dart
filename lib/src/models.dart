@@ -119,21 +119,47 @@ Map<String, dynamic> _prepareApiModelJson(
 
 /// OTTOhub experience tiers. A missing experience value is not level zero.
 enum UserLevel {
+  /// ZERO tier, starting at 0 experience points.
   zero('ZERO', 0),
+
+  /// UNO tier, starting at 50 experience points.
   uno('UNO', 50),
+
+  /// DUE tier, starting at 500 experience points.
   due('DUE', 500),
+
+  /// TRE tier, starting at 1,000 experience points.
   tre('TRE', 1000),
+
+  /// QUATTRO tier, starting at 3,000 experience points.
   quattro('QUATTRO', 3000),
+
+  /// CINQUE tier, starting at 8,000 experience points.
   cinque('CINQUE', 8000),
+
+  /// SEI tier, starting at 15,000 experience points.
   sei('SEI', 15000),
+
+  /// SETTE tier, starting at 30,000 experience points.
   sette('SETTE', 30000),
+
+  /// OTTO tier, starting at 80,000 experience points.
   otto('OTTO', 80000);
 
   const UserLevel(this.label, this.minimum);
+
+  /// Display label used by OTTOhub.
   final String label;
+
+  /// Minimum inclusive experience required for this tier.
   final int minimum;
+
+  /// The next tier, or null at [UserLevel.otto].
   UserLevel? get next => index + 1 < values.length ? values[index + 1] : null;
 
+  /// Finds the highest tier whose threshold is met by [experience].
+  ///
+  /// Values below zero resolve to [UserLevel.zero].
   static UserLevel fromExperience(int experience) => values.lastWhere(
     (tier) => tier.minimum <= experience,
     orElse: () => zero,
@@ -141,8 +167,24 @@ enum UserLevel {
 }
 
 /// Preserves response fields while offering typed accessors for known fields.
+///
+/// Nullable accessors can return null when the response omits a field. The
+/// typed models use [parsingMode] to validate or normalize known fields.
+/// Use [json] to inspect extra fields and [ApiResponse.raw] to inspect the
+/// response before model decoding.
+///
+/// ```dart
+/// final video = Video({
+///   'vid': '42',
+///   'title': '**A clip**',
+///   'custom_tag': 'archive',
+/// });
+/// print(video.id);
+/// print(video.markdownTitle?.source);
+/// print(video.string('custom_tag'));
+/// ```
 class ApiObject {
-  /// Available for records with author experience, including profiles.
+  /// Experience tier derived from the `experience` field, or null if absent.
   UserLevel? get userLevel {
     final points = integer('experience');
     return points == null ? null : UserLevel.fromExperience(points);
@@ -152,7 +194,9 @@ class ApiObject {
   ApiObject(JsonObject json, {this.parsingMode = JsonParsingMode.lenient})
     : json = UnmodifiableMapView(json);
 
-  /// Decoded fields including unknown keys. See [ApiResponse.raw] for unfiltered input.
+  /// A read-only view of the decoded fields, including unknown keys.
+  ///
+  /// See [ApiResponse.raw] for the response before model decoding.
   final JsonObject json;
 
   /// JSON compatibility mode used to parse this model.
@@ -206,10 +250,14 @@ class ApiObject {
     return value is String ? MarkdownText(value) : null;
   }
 
-  /// Converts this model back to JSON.
+  /// Converts this model to a JSON map while preserving unknown keys.
+  ///
+  /// Models with generated serializers merge their known fields into the copy.
   JsonObject toJson() => Map<String, Object?>.from(json);
 
-  /// Merges generated known fields into the preserved response object.
+  /// Returns a JSON map combining [json] with [generatedFields].
+  ///
+  /// Generated values take precedence for matching keys.
   JsonObject mergeJson(JsonObject generatedFields) => {
     ...json,
     ...generatedFields,
@@ -264,11 +312,22 @@ class Video extends ApiObject {
 
   final _VideoFields _fields;
 
+  /// Video ID (`vid`) as a string.
   String? get id => _fields.id;
+
+  /// Title returned by the API.
   String? get title => _fields.title;
+
+  /// The title as Markdown source.
   MarkdownText? get markdownTitle => markdown('title');
+
+  /// The description as Markdown source.
   MarkdownText? get markdownDescription => markdown('description');
+
+  /// URL of the cover image.
   String? get coverUrl => _fields.coverUrl;
+
+  /// Account ID of the video uploader.
   String? get userId => _fields.userId;
 
   @override
@@ -283,11 +342,22 @@ class Blog extends ApiObject {
 
   final _BlogFields _fields;
 
+  /// Blog ID (`bid`) as a string.
   String? get id => _fields.id;
+
+  /// Title returned by the API.
   String? get title => _fields.title;
+
+  /// The title as Markdown source.
   MarkdownText? get markdownTitle => markdown('title');
+
+  /// Body text as returned by the API.
   String? get content => _fields.content;
+
+  /// The body text as Markdown source.
   MarkdownText? get markdownContent => markdown('content');
+
+  /// Account ID of the blog author.
   String? get userId => _fields.userId;
 
   @override
@@ -302,23 +372,58 @@ class Post extends ApiObject {
 
   final _PostFields _fields;
 
+  /// Mobile post ID (`bid`) as a string.
   String? get id => _fields.id;
+
+  /// Account ID of the post author.
   String? get userId => _fields.userId;
+
+  /// Title returned by the API.
   String? get title => _fields.title;
+
+  /// The title as Markdown source.
   MarkdownText? get markdownTitle => markdown('title');
+
+  /// Body text as returned by the API.
   String? get content => _fields.content;
+
+  /// The body text as Markdown source.
   MarkdownText? get markdownContent => markdown('content');
+
+  /// Post timestamp in the API's original format.
   String? get time => _fields.time;
+
+  /// Number of likes.
   int? get likeCount => _fields.likeCount;
+
+  /// Number of favorites.
   int? get favoriteCount => _fields.favoriteCount;
+
+  /// Number of views.
   int? get viewCount => _fields.viewCount;
+
+  /// The account's username.
   String? get username => _fields.username;
+
+  /// URL of the user's avatar.
   String? get avatarUrl => _fields.avatarUrl;
+
+  /// Number of comments.
   int? get commentCount => _fields.commentCount;
+
+  /// ID of the attached video, when present.
   String? get attachedVideoId => _fields.attachedVideoId;
+
+  /// Server-provided flag for graphic content.
   int? get isGore => _fields.isGore;
+
+  /// The server's blog type value.
   String? get blogType => _fields.blogType;
+
+  /// ID of the original post in a forwarded post.
   String? get forwardedPostId => _fields.forwardedPostId;
+
+  /// The content type value supplied by the API.
   String? get contentType => _fields.contentType;
 
   @override
@@ -327,7 +432,10 @@ class Post extends ApiObject {
 
 /// Generic model for a user profile or user-list entry.
 class User extends ApiObject {
+  /// The account's honour title, when present.
   String? get honour => string('honour');
+
+  /// The account's experience points.
   int? get experience => integer('experience');
 
   /// Creates a user model.
@@ -336,22 +444,40 @@ class User extends ApiObject {
 
   final _UserFields _fields;
 
+  /// The account's user ID (`uid`) as a string.
   String? get id => _fields.id;
+
+  /// The account's username.
   String? get username => _fields.username;
+
+  /// The username as Markdown source.
   MarkdownText? get markdownUsername => markdown('username');
+
+  /// URL of the user's avatar.
   String? get avatarUrl => _fields.avatarUrl;
+
+  /// The introduction text as returned by the API.
   String? get intro => string('intro');
+
+  /// The latest message text in the conversation.
   String? get lastMessage => string('last_message');
+
+  /// The latest conversation message as Markdown source.
   MarkdownText? get markdownLastMessage => markdown('last_message');
+
+  /// The latest message time in the conversation, in the API's format.
   String? get lastTime => string('last_time');
+
+  /// Number of unread messages for this conversation.
   int? get newMessageCount => integer('new_message_num');
 
   @override
   JsonObject toJson() => mergeJson(_fields.toJson());
 }
 
-/// A private-conversation inbox notification.
+/// An inbox notification for a reply to one of the user's comments.
 class CommentReplyNotification extends _ObservedApiObject {
+  /// Creates a comment-reply notification from decoded JSON.
   CommentReplyNotification(
     super.json, {
     super.parsingMode = JsonParsingMode.lenient,
@@ -374,22 +500,46 @@ class CommentReplyNotification extends _ObservedApiObject {
          },
        );
 
+  /// Notification ID (`rid`) as a string.
   String? get id => string('rid');
+
+  /// Account ID of the user who triggered the notification.
   String? get senderId => string('sender_uid');
+
+  /// Username of the user who triggered the notification.
   String? get senderName => string('sender_username');
+
+  /// URL of the sender's avatar.
   String? get senderAvatarUrl => string('sender_avatar_url');
+
+  /// The notification time as a numeric API value.
   num? get time => number('time');
+
+  /// Whether the notification has been read.
   bool? get isRead => boolean('is_read');
+
+  /// The content type value supplied by the API.
   int? get contentType => integer('content_type');
+
+  /// ID of the referenced content.
   String? get contentId => string('content_id');
+
+  /// Title of the content referenced by the notification.
   String? get contentTitle => string('content_title');
+
+  /// ID of the comment that triggered the notification, when present.
   String? get sourceCommentId => string('source_comment_id');
+
+  /// The reply text as Markdown source.
   MarkdownText? get markdownBody => markdown('content');
+
+  /// The server's reply kind code.
   int? get replyKind => integer('kind');
 }
 
 /// An @mention inbox notification.
 class MentionNotification extends _ObservedApiObject {
+  /// Creates a mention notification from decoded JSON.
   MentionNotification(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(
         strings: const {
@@ -411,22 +561,46 @@ class MentionNotification extends _ObservedApiObject {
         },
       );
 
+  /// Notification ID (`mid`) as a string.
   String? get id => string('mid');
+
+  /// Account ID of the user who triggered the notification.
   String? get senderId => string('sender_uid');
+
+  /// Username of the user who triggered the notification.
   String? get senderName => string('sender_username');
+
+  /// URL of the sender's avatar.
   String? get senderAvatarUrl => string('sender_avatar_url');
+
+  /// The notification time as a numeric API value.
   num? get time => number('time');
+
+  /// Whether the notification has been read.
   bool? get isRead => boolean('is_read');
+
+  /// The content type value supplied by the API.
   int? get contentType => integer('content_type');
+
+  /// ID of the referenced content.
   String? get contentId => string('content_id');
+
+  /// Title of the content referenced by the notification.
   String? get contentTitle => string('content_title');
+
+  /// ID of the comment that triggered the notification, when present.
   String? get sourceCommentId => string('source_comment_id');
+
+  /// The mention excerpt as Markdown, falling back to the full body.
   MarkdownText? get markdownBody => markdown('excerpt') ?? markdown('content');
+
+  /// The server's code for the context in which the mention appeared.
   int? get contextType => integer('context_type');
 }
 
 /// A message returned by the OTTOchat room-history endpoint.
 class ChatMessage extends _ObservedApiObject {
+  /// Creates a chat history message from decoded JSON.
   ChatMessage(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(
         strings: const {'room', 'username', 'content', 'created_at'},
@@ -434,27 +608,47 @@ class ChatMessage extends _ObservedApiObject {
         objects: const {'reply'},
       );
 
+  /// OTTOchat message ID.
   String? get id => string('id');
+
+  /// OTTOchat room identifier.
   String? get room => string('room');
+
+  /// Account ID of the message author.
   String? get userId => string('uid');
+
+  /// The account's username.
   String? get username => string('username');
+
+  /// The body text as Markdown source.
   MarkdownText? get markdownContent => markdown('content');
+
+  /// Creation time in the API's original format.
   String? get createdAt => string('created_at');
+
+  /// The API's metadata about the message being replied to.
   JsonObject? get reply => object('reply');
 }
 
 /// A user's OTTOchat block-list entry.
 class ChatBlock extends _ObservedApiObject {
+  /// Creates a chat block-list entry from decoded JSON.
   ChatBlock(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(strings: const {'username', 'created_at'}, integers: const {'uid'});
 
+  /// Account ID of the blocked user.
   String? get userId => string('uid');
+
+  /// The account's username.
   String? get username => string('username');
+
+  /// When the block was created, in the API's original format.
   String? get createdAt => string('created_at');
 }
 
 /// A video record returned in a collection.
 class CollectionVideo extends _ObservedApiObject {
+  /// Creates a collection video entry from decoded JSON.
   CollectionVideo(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(
         strings: const {'username', 'avatar_url', 'title', 'cover_url', 'time'},
@@ -468,22 +662,46 @@ class CollectionVideo extends _ObservedApiObject {
         },
       );
 
+  /// The collected video's ID (`vid`) as a string.
   String? get id => string('vid');
+
+  /// Account ID of the video uploader.
   String? get userId => string('uid');
+
+  /// The account's username.
   String? get username => string('username');
+
+  /// URL of the user's avatar.
   String? get avatarUrl => string('avatar_url');
+
+  /// Title returned by the API.
   String? get title => string('title');
+
+  /// The title as Markdown source.
   MarkdownText? get markdownTitle => markdown('title');
+
+  /// URL of the cover image.
   String? get coverUrl => string('cover_url');
+
+  /// Video timestamp in the API's original format.
   String? get time => string('time');
+
+  /// The item's ordering value within its collection.
   int? get collectionSortOrder => integer('collection_sort_order');
+
+  /// Number of likes.
   int? get likeCount => integer('like_count');
+
+  /// Number of favorites.
   int? get favoriteCount => integer('favorite_count');
+
+  /// Number of views.
   int? get viewCount => integer('view_count');
 }
 
 /// A blog record returned in a collection.
 class CollectionBlog extends _ObservedApiObject {
+  /// Creates a collection blog entry from decoded JSON.
   CollectionBlog(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(
         strings: const {'username', 'avatar_url', 'title', 'content', 'time'},
@@ -502,39 +720,78 @@ class CollectionBlog extends _ObservedApiObject {
         lists: const {'thumbnails'},
       );
 
+  /// The collected blog's ID (`bid`) as a string.
   String? get id => string('bid');
+
+  /// Account ID of the blog author.
   String? get userId => string('uid');
+
+  /// The account's username.
   String? get username => string('username');
+
+  /// URL of the user's avatar.
   String? get avatarUrl => string('avatar_url');
+
+  /// Title returned by the API.
   String? get title => string('title');
+
+  /// The title as Markdown source.
   MarkdownText? get markdownTitle => markdown('title');
+
+  /// Body text as returned by the API.
   String? get content => string('content');
+
+  /// The body text as Markdown source.
   MarkdownText? get markdownContent => markdown('content');
+
+  /// Blog timestamp in the API's original format.
   String? get time => string('time');
+
+  /// The item's ordering value within its collection.
   int? get collectionSortOrder => integer('collection_sort_order');
+
+  /// ID of the attached video, when present.
   int? get attachedVideoId => integer('attached_vid');
+
+  /// The server's blog type value.
   int? get blogType => integer('blog_type');
+
+  /// ID of the original blog in a forwarded blog.
   int? get forwardedBlogId => integer('forward_bid');
+
+  /// Thumbnail strings in the response. Non-string entries are skipped.
   List<String> get thumbnails =>
       (list('thumbnails') ?? const []).whereType<String>().toList();
+
+  /// Number of likes.
   int? get likeCount => integer('like_count');
+
+  /// Number of favorites.
   int? get favoriteCount => integer('favorite_count');
+
+  /// Number of comments.
   int? get commentCount => integer('comment_count');
+
+  /// Number of views.
   int? get viewCount => integer('view_count');
 }
 
 /// The collection assigned to a video or blog and its associated records.
 class CollectionDetail extends ApiObject {
+  /// Creates a collection detail for the specified [type].
   CollectionDetail(
     super.json, {
     required this.type,
     super.parsingMode = JsonParsingMode.lenient,
   });
 
+  /// Item type used for decoding, either `videos` or `blogs`.
   final String type;
 
+  /// Name of the assigned collection, when present.
   String? get collection => string('collection');
 
+  /// Items decoded according to [type]. Entries that are not objects are skipped.
   List<ApiObject> get items {
     final key = type == 'videos' ? 'video_list' : 'blog_list';
     return (list(key) ?? const [])
@@ -548,15 +805,18 @@ class CollectionDetail extends ApiObject {
         .toList(growable: false);
   }
 
+  /// The collection's video records. Empty for blog collections.
   List<CollectionVideo> get videos =>
       type == 'videos' ? items.cast<CollectionVideo>() : const [];
 
+  /// The collection's blog records. Empty for video collections.
   List<CollectionBlog> get blogs =>
       type == 'blogs' ? items.cast<CollectionBlog>() : const [];
 }
 
 /// The pinned room notice returned alongside OTTOchat history.
 class ChatAnnouncement extends _ObservedApiObject {
+  /// Creates a room announcement from decoded JSON.
   ChatAnnouncement(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(
         strings: const {'room', 'content', 'updated_at'},
@@ -564,15 +824,27 @@ class ChatAnnouncement extends _ObservedApiObject {
         booleans: const {'pinned'},
       );
 
+  /// OTTOchat room identifier.
   String? get room => string('room');
+
+  /// The body text as Markdown source.
   MarkdownText? get markdownContent => markdown('content');
+
+  /// Whether the announcement is pinned.
   bool? get pinned => boolean('pinned');
+
+  /// Last update time in the API's original format.
   String? get updatedAt => string('updated_at');
+
+  /// Account ID of the user who last updated the announcement.
   String? get updatedBy => string('updated_by');
 }
 
 /// A chat history response with its room and pinned notice metadata.
 class ChatRoomHistory extends ApiObject {
+  /// Creates room history from decoded JSON.
+  ///
+  /// In strict mode, the room name and messages list are required.
   ChatRoomHistory(
     JsonObject json, {
     JsonParsingMode parsingMode = JsonParsingMode.lenient,
@@ -597,7 +869,10 @@ class ChatRoomHistory extends ApiObject {
     }
   }
 
+  /// OTTOchat room identifier.
   String? get room => string('room');
+
+  /// The room's pinned announcement, when one is present.
   ChatAnnouncement? get pinnedAnnouncement {
     final value = object('pinned_announcement');
     return value == null
@@ -605,6 +880,7 @@ class ChatRoomHistory extends ApiObject {
         : ChatAnnouncement(value, parsingMode: parsingMode);
   }
 
+  /// Decoded history messages in the order returned by the API.
   List<ChatMessage> get messages => (list('message_list') ?? const [])
       .whereType<Map>()
       .map(
@@ -616,31 +892,48 @@ class ChatRoomHistory extends ApiObject {
 
 /// A single-file signed upload response.
 class PresignedUpload extends _ObservedApiObject {
+  /// Creates single-file upload metadata from decoded JSON.
   PresignedUpload(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(
         strings: const {'url', 'file_name', 'path'},
         integers: const {'max_file_size', 'video_index', 'media_index'},
       );
 
+  /// Signed URL for transferring the complete file.
   String? get url => string('url');
+
+  /// File name assigned by the upload API.
   String? get fileName => string('file_name');
+
+  /// Storage path returned by the upload API.
   String? get path => string('path');
+
+  /// Maximum accepted file size reported by the server.
   int? get maxFileSize => integer('max_file_size');
+
+  /// Server-assigned video upload index, when present.
   int? get videoIndex => integer('video_index');
+
+  /// Server-assigned media upload index, when present.
   int? get mediaIndex => integer('media_index');
 }
 
 /// One signed part in a multipart upload response.
 class PresignedUploadPart extends _ObservedApiObject {
+  /// Creates signed metadata for one part of an upload.
   PresignedUploadPart(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(strings: const {'url'}, integers: const {'part_number'});
 
+  /// Part number to associate with this signed URL.
   int? get partNumber => integer('part_number');
+
+  /// Signed URL for transferring this part.
   String? get url => string('url');
 }
 
 /// A multipart signed-upload response.
 class MultipartPresignedUpload extends _ObservedApiObject {
+  /// Creates multipart upload metadata from decoded JSON.
   MultipartPresignedUpload(
     super.json, {
     super.parsingMode = JsonParsingMode.lenient,
@@ -656,14 +949,31 @@ class MultipartPresignedUpload extends _ObservedApiObject {
          lists: const {'parts'},
        );
 
+  /// Upload identifier used to complete the multipart upload.
   String? get uploadId => string('upload_id');
+
+  /// File name assigned by the upload API.
   String? get fileName => string('file_name');
+
+  /// Storage path returned by the upload API.
   String? get path => string('path');
+
+  /// Server-assigned video upload index, when present.
   int? get videoIndex => integer('video_index');
+
+  /// Server-assigned media upload index, when present.
   int? get mediaIndex => integer('media_index');
+
+  /// Maximum accepted file size reported by the server.
   int? get maxFileSize => integer('max_file_size');
+
+  /// Number of parts expected by the upload API.
   int? get partCount => integer('part_count');
+
+  /// Minimum part size reported by the server.
   int? get minPartSize => integer('min_part_size');
+
+  /// Signed upload parts in the order returned by the API.
   List<PresignedUploadPart> get parts {
     final rawParts = list('parts') ?? const [];
     if (parsingMode == JsonParsingMode.strict &&
@@ -684,6 +994,7 @@ class MultipartPresignedUpload extends _ObservedApiObject {
 
 /// A moderation audit-log item.
 class ModerationLog extends _ObservedApiObject {
+  /// Creates a moderation log entry from decoded JSON.
   ModerationLog(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(
         strings: const {'audit_type', 'reject_reason', 'created_at'},
@@ -697,20 +1008,40 @@ class ModerationLog extends _ObservedApiObject {
         objects: const {'target_detail'},
       );
 
+  /// Moderation log entry ID.
   int? get id => integer('log_id');
+
+  /// The resource type recorded in the audit log.
   String? get auditType => string('audit_type');
+
+  /// Server-provided code for the moderation action.
   int? get action => integer('action');
+
+  /// The server's integer flag for a decisive action.
   int? get isDecisive => integer('is_decisive');
+
+  /// The server's integer read flag.
   int? get isRead => integer('is_read');
+
+  /// The server's integer unread flag.
   int? get isUnread => integer('is_unread');
+
+  /// Reason supplied for a rejection, when present.
   String? get rejectReason => string('reject_reason');
+
+  /// ID of the record affected by the moderation action.
   String? get targetId => string('target_id');
+
+  /// Additional target metadata from the server.
   JsonObject? get targetDetail => object('target_detail');
+
+  /// Creation time in the API's original format.
   String? get createdAt => string('created_at');
 }
 
 /// A moderation queue record with fields shared across supported queue kinds.
 class ModerationQueueItem extends _ObservedApiObject {
+  /// Creates a moderation queue entry from decoded JSON.
   ModerationQueueItem(super.json, {super.parsingMode = JsonParsingMode.lenient})
     : super(
         strings: const {
@@ -733,6 +1064,7 @@ class ModerationQueueItem extends _ObservedApiObject {
         },
       );
 
+  /// The first available content ID for this queue entry.
   String? get id =>
       string('vid') ??
       string('bid') ??
@@ -741,11 +1073,23 @@ class ModerationQueueItem extends _ObservedApiObject {
       string('vcid') ??
       string('bcid') ??
       string('scid');
+
+  /// Account ID associated with the item.
   String? get userId => string('uid');
+
+  /// The account's username.
   String? get username => string('username');
+
+  /// Title returned by the API.
   String? get title => string('title');
+
+  /// The item's content as Markdown, falling back to its introduction.
   MarkdownText? get markdownContent => markdown('content') ?? markdown('intro');
+
+  /// Reason supplied when the item was reported.
   String? get reportReason => string('report_reason');
+
+  /// Whether the current reviewer has already voted on this item.
   bool? get hasVoted => boolean('has_voted');
 }
 
@@ -757,17 +1101,26 @@ class LoginResult extends ApiObject {
 
   final _LoginResultFields _fields;
 
+  /// Account ID of the signed-in user.
   String? get userId => _fields.userId;
+
+  /// Main-site session token returned by a successful sign-in.
   String? get token => _fields.token;
+
+  /// Email address associated with the account.
   String? get email => _fields.email;
+
+  /// URL of the user's avatar.
   String? get avatarUrl => _fields.avatarUrl;
+
+  /// URL of the account's profile cover.
   String? get coverUrl => _fields.coverUrl;
 
   @override
   JsonObject toJson() => mergeJson(_fields.toJson());
 }
 
-/// Login response for the OTTOhub live site.
+/// Login response for the independently operated `otoo.live` platform.
 class LiveLoginResult extends ApiObject {
   /// Creates a live-site login response model.
   LiveLoginResult(super.json, {super.parsingMode = JsonParsingMode.lenient})
@@ -798,31 +1151,82 @@ class LiveStream extends ApiObject {
 
   final _LiveStreamFields _fields;
 
+  /// Live room ID as a string.
   String? get id => _fields.id;
+
+  /// Title returned by the API.
   String? get title => _fields.title;
+
+  /// The title as Markdown source.
   MarkdownText? get markdownTitle => markdown('title');
+
+  /// URL of the cover image.
   String? get coverUrl => _fields.coverUrl;
+
+  /// The introduction text as returned by the API.
   String? get intro => _fields.intro;
+
+  /// The introduction as Markdown source.
   MarkdownText? get markdownIntro => markdown('intro');
+
+  /// The server's visibility code for the room.
   int? get visibility => _fields.visibility;
+
+  /// Server-provided flag for graphic content.
   int? get isGore => _fields.isGore;
+
+  /// ID of the live room's section, when present.
   String? get sectionId => string('section_id');
+
+  /// ID of the associated post, when present.
   String? get postId => string('bid');
+
+  /// Account ID of the owner.
   String? get ownerId => string('owner_uid');
+
+  /// Name of the room owner.
   String? get ownerName => _fields.ownerName;
+
+  /// The room owner's name as Markdown source.
   MarkdownText? get markdownOwnerName => markdown('owner_name');
+
+  /// URL of the room owner's avatar.
   String? get avatarUrl => _fields.avatarUrl;
+
+  /// Creation time in the API's original format.
   String? get createdAt => string('created_at');
+
+  /// Start time for the stream, in the API's original format.
   String? get startedAt => string('started_at');
+
+  /// Most recent start time recorded for the room.
   String? get lastStartedAt => string('last_started_at');
+
+  /// Whether the server reports the room as live.
   bool? get online => _fields.online;
+
+  /// The viewer count reported for the room.
   int? get viewers => _fields.viewers;
+
+  /// Server-provided code identifying the stream source.
   int? get liveSource => _fields.liveSource;
+
+  /// Associated Bilibili live room ID, when present.
   String? get biliRoomId => string('bili_room_id');
+
+  /// Bilibili playback URL, when present.
   String? get biliPlayUrl => string('bili_play_url');
+
+  /// Stream URL supplied by the live site.
   String? get streamUrl => _fields.streamUrl;
+
+  /// HLS playback URL supplied by the live site.
   String? get hlsUrl => _fields.hlsUrl;
+
+  /// The raw list of tags supplied for the live room.
   List<Object?>? get tags => _fields.tags;
+
+  /// Whether the current account follows the room, when reported.
   bool? get followed => boolean('followed');
 
   @override
@@ -837,7 +1241,10 @@ class LivePlayLine extends ApiObject {
 
   final _LivePlayLineFields _fields;
 
+  /// Display name of the playback line.
   String? get name => _fields.name;
+
+  /// Base URL advertised for this playback line.
   String? get baseUrl => _fields.baseUrl;
 
   @override
@@ -849,8 +1256,13 @@ class LiveAccountState extends ApiObject {
   /// Creates a live account-state model.
   LiveAccountState(super.json, {super.parsingMode = JsonParsingMode.lenient});
 
+  /// Account details returned by the live site.
   ApiObject? get user => _nestedObject('user');
+
+  /// Room details associated with the account, when present.
   ApiObject? get room => _nestedObject('room');
+
+  /// The account's current live state, when present.
   ApiObject? get liveState => _nestedObject('live_state');
 
   ApiObject? _nestedObject(String key) {
@@ -866,6 +1278,7 @@ class LiveSiteSettings extends ApiObject {
   /// Creates a live-site settings response.
   LiveSiteSettings(super.json, {super.parsingMode = JsonParsingMode.lenient});
 
+  /// Nested settings object, including fields without dedicated accessors.
   ApiObject? get settings {
     final value = json['settings'];
     return value is Map
@@ -873,7 +1286,10 @@ class LiveSiteSettings extends ApiObject {
         : null;
   }
 
+  /// The site announcement body as Markdown source.
   MarkdownText? get announcement => settings?.markdown('announcement');
+
+  /// The site announcement title as Markdown source.
   MarkdownText? get announcementTitle =>
       settings?.markdown('announcement_title');
 }
@@ -886,25 +1302,55 @@ class Profile extends ApiObject {
 
   final _ProfileFields _fields;
 
+  /// Account ID for this profile.
   String? get userId => _fields.userId;
+
+  /// The account's username.
   String? get username => _fields.username;
+
+  /// Email address associated with the account.
   String? get email => _fields.email;
+
+  /// The introduction text as returned by the API.
   String? get intro => _fields.intro;
+
+  /// The introduction as Markdown source.
   MarkdownText? get markdownIntro => markdown('intro');
+
+  /// Phone number associated with the account.
   String? get phone => _fields.phone;
+
+  /// QQ account identifier.
   String? get qq => _fields.qq;
+
+  /// Profile gender value as represented by the API.
   String? get sex => _fields.sex;
+
+  /// Creation time in the API's original format.
   String? get createdAt => _fields.createdAt;
+
+  /// The account's honour title, when present.
   String? get honour => _fields.honour;
+
+  /// The account's experience points.
   int? get experience => _fields.experience;
+
+  /// Whether the account is an administrator.
   bool? get isAdmin => _fields.isAdmin;
+
+  /// Numeric moderation status returned as `is_audit`.
   int? get auditStatus => _fields.auditStatus;
+
+  /// Whether [auditStatus] is nonzero. Returns null when it is absent.
   bool? get isAuditor {
     final status = _fields.auditStatus;
     return status == null ? null : status != 0;
   }
 
+  /// Whether the profile allows display of graphic static-image content.
   bool? get showSeigaGore => _fields.showSeigaGore;
+
+  /// Whether password-based login is enabled for the account.
   bool? get allowPasswordLogin => _fields.allowPasswordLogin;
 
   @override
@@ -919,10 +1365,19 @@ class Seiga extends ApiObject {
 
   final _SeigaFields _fields;
 
+  /// Numeric static-image record ID (`sid`).
   int? get id => _fields.id;
+
+  /// Title returned by the API.
   String? get title => _fields.title;
+
+  /// The title as Markdown source.
   MarkdownText? get markdownTitle => markdown('title');
+
+  /// URL of the cover image.
   String? get coverUrl => _fields.coverUrl;
+
+  /// Number of image pages in this record.
   int? get pageCount => _fields.pageCount;
 
   @override
@@ -937,21 +1392,52 @@ class Media extends ApiObject {
 
   final _MediaFields _fields;
 
+  /// Media-library record ID (`media_id`) as a string.
   String? get id => _fields.id;
+
+  /// Title returned by the API.
   String? get title => _fields.title;
+
+  /// The title as Markdown source.
   MarkdownText? get markdownTitle => markdown('title');
+
+  /// File extension reported by the media API.
   String? get extension => _fields.extension;
+
+  /// URL of the cover image.
   String? get coverUrl => _fields.coverUrl;
+
+  /// Account ID of the uploader.
   String? get userId => _fields.userId;
+
+  /// Tag text as represented by the media API.
   String? get tag => _fields.tag;
+
+  /// Original source of the media, as supplied by the API.
   String? get originalSource => _fields.originalSource;
+
+  /// Server-provided media category.
   String? get mediaType => _fields.mediaType;
+
+  /// Copyright classification as represented by the media API.
   String? get copyrightType => _fields.copyrightType;
+
+  /// File size in bytes.
   int? get fileSize => _fields.fileSize;
+
+  /// Creation time in the API's original format.
   String? get createdAt => _fields.createdAt;
+
+  /// The account's username.
   String? get username => _fields.username;
+
+  /// URL of the user's avatar.
   String? get avatarUrl => _fields.avatarUrl;
+
+  /// The introduction text as returned by the API.
   String? get intro => _fields.intro;
+
+  /// The introduction as Markdown source.
   MarkdownText? get markdownIntro => markdown('intro');
 
   @override
@@ -971,8 +1457,13 @@ class MediaDirectoryListing extends ApiObject {
 
   final _MediaDirectoryListingFields _fields;
 
+  /// Storage key for the directory being listed.
   String? get objectKey => _fields.objectKey;
+
+  /// Raw child directory entries returned by the media API.
   List<Object?>? get directories => _fields.directories;
+
+  /// Media files in this directory, or null when the file list is absent.
   List<MediaFile>? get files {
     final values = json['files'];
     if (values is! List) return null;
@@ -996,11 +1487,22 @@ class MediaFile extends ApiObject {
 
   final _MediaFileFields _fields;
 
+  /// ID of the associated media record.
   String? get mediaId => _fields.mediaId;
+
+  /// Display name of the file in the listing.
   String? get name => _fields.name;
+
+  /// File extension reported by the media API.
   String? get extension => _fields.extension;
+
+  /// File size in bytes.
   int? get fileSize => _fields.fileSize;
+
+  /// Creation time in the API's original format.
   String? get createdAt => _fields.createdAt;
+
+  /// The server's moderation status for this record.
   String? get auditStatus => _fields.auditStatus;
 
   @override
@@ -1012,9 +1514,16 @@ class DownloadMetadata extends ApiObject {
   /// Creates the download metadata model.
   DownloadMetadata(super.json, {super.parsingMode = JsonParsingMode.lenient});
 
+  /// Android release metadata, when available.
   DownloadRelease? get android => _release('android');
+
+  /// iOS release metadata, when available.
   DownloadRelease? get ios => _release('ios');
+
+  /// OTTOmedia release metadata, when available.
   DownloadRelease? get ottoMedia => _release('ottomedia');
+
+  /// Static-image app release metadata, when available.
   DownloadRelease? get seiga => _release('jinghua');
 
   DownloadRelease? _release(String key) {
@@ -1033,11 +1542,22 @@ class DownloadRelease extends ApiObject {
 
   final _DownloadReleaseFields _fields;
 
+  /// Version string reported by the download center.
   String? get version => _fields.version;
+
+  /// Download URL for this release.
   String? get url => _fields.url;
+
+  /// Download size reported by the release metadata.
   int? get size => _fields.size;
+
+  /// Minimum version enforced by the release metadata, when supplied.
   String? get forceMinVersion => _fields.forceMinVersion;
+
+  /// Release notes as returned by the download center.
   String? get changelog => _fields.changelog;
+
+  /// The release notes as Markdown source.
   MarkdownText? get markdownChangelog => markdown('changelog');
 
   @override
@@ -1049,7 +1569,10 @@ class LaunchScreen extends ApiObject {
   /// Creates a launch-screen model.
   LaunchScreen(super.json, {super.parsingMode = JsonParsingMode.lenient});
 
+  /// URL of the default launch artwork.
   String? get url => string('launch_screen_url');
+
+  /// URL of the dark-theme launch artwork.
   String? get darkUrl => string('dark_launch_screen_url');
 }
 
@@ -1061,9 +1584,16 @@ class Channel extends ApiObject {
 
   final _ChannelFields _fields;
 
+  /// Channel ID as a string.
   String? get id => _fields.id;
+
+  /// Display name of the channel.
   String? get name => _fields.name;
+
+  /// The channel name as Markdown source.
   MarkdownText? get markdownName => markdown('channel_name');
+
+  /// Account ID of the owner.
   String? get ownerId => _fields.ownerId;
 
   @override
@@ -1078,11 +1608,22 @@ class ChannelSection extends ApiObject {
 
   final _ChannelSectionFields _fields;
 
+  /// Channel section ID as a string.
   String? get id => _fields.id;
+
+  /// Display name of the section.
   String? get name => _fields.name;
+
+  /// The section description as returned by the API.
   String? get description => _fields.description;
+
+  /// The description as Markdown source.
   MarkdownText? get markdownDescription => markdown('description');
+
+  /// URL of the section icon.
   String? get iconUrl => _fields.iconUrl;
+
+  /// Ordering value within the channel.
   int? get sortOrder => _fields.sortOrder;
 
   @override
@@ -1097,11 +1638,22 @@ class ChannelMember extends ApiObject {
 
   final _ChannelMemberFields _fields;
 
+  /// Account ID of the channel member.
   String? get userId => _fields.userId;
+
+  /// The account's username.
   String? get username => _fields.username;
+
+  /// URL of the user's avatar.
   String? get avatarUrl => _fields.avatarUrl;
+
+  /// The member's role within the channel.
   String? get role => _fields.role;
+
+  /// The membership status code supplied by the channel API.
   String? get status => _fields.status;
+
+  /// Time the membership began, in the API's original format.
   String? get joinedAt => _fields.joinedAt;
 
   @override
@@ -1116,11 +1668,22 @@ class ChannelNotice extends ApiObject {
 
   final _ChannelNoticeFields _fields;
 
+  /// Channel announcement ID as a string.
   String? get id => _fields.id;
+
+  /// Title returned by the API.
   String? get title => _fields.title;
+
+  /// Body text as returned by the API.
   String? get content => _fields.content;
+
+  /// The body text as Markdown source.
   MarkdownText? get markdownContent => markdown('content');
+
+  /// Ordering value within the channel.
   int? get sortOrder => _fields.sortOrder;
+
+  /// Creation time in the API's original format.
   String? get createdAt => _fields.createdAt;
 
   @override
@@ -1135,11 +1698,22 @@ class ChannelContent extends ApiObject {
 
   final _ChannelContentFields _fields;
 
+  /// Resource type of the referenced content.
   String? get type => _fields.type;
+
+  /// ID of the referenced content.
   String? get contentId => _fields.contentId;
+
+  /// ID of the associated section, when present.
   String? get sectionId => _fields.sectionId;
+
+  /// Ordering value for the content reference.
   int? get sortOrder => _fields.sortOrder;
+
+  /// Title returned by the API.
   String? get title => _fields.title;
+
+  /// URL of the cover image.
   String? get coverUrl => _fields.coverUrl;
 
   @override
@@ -1154,9 +1728,16 @@ class ChannelPin extends ApiObject {
 
   final _ChannelPinFields _fields;
 
+  /// Resource type of the pinned content.
   String? get type => _fields.type;
+
+  /// ID of the referenced content.
   String? get contentId => _fields.contentId;
+
+  /// Ordering value for the pin.
   int? get sortOrder => _fields.sortOrder;
+
+  /// Title returned by the API.
   String? get title => _fields.title;
 
   @override
@@ -1176,10 +1757,19 @@ class ChannelBlacklistEntry extends ApiObject {
 
   final _ChannelBlacklistFields _fields;
 
+  /// Account ID of the blocked channel user.
   String? get userId => _fields.userId;
+
+  /// The account's username.
   String? get username => _fields.username;
+
+  /// Reason provided for adding this user to the channel blacklist.
   String? get reason => _fields.reason;
+
+  /// The blacklist reason as Markdown source.
   MarkdownText? get markdownReason => markdown('reason');
+
+  /// Whether the server marks the blacklist reason as visible.
   bool? get reasonVisible => _fields.reasonVisible;
 
   @override
@@ -1194,8 +1784,13 @@ class Comment extends ApiObject {
 
   final _CommentFields _fields;
 
+  /// Body text as returned by the API.
   String? get content => _fields.content;
+
+  /// The body text as Markdown source.
   MarkdownText? get markdownContent => markdown('content');
+
+  /// Account ID of the comment author.
   String? get userId => _fields.userId;
 
   @override
@@ -1210,8 +1805,13 @@ class Danmaku extends ApiObject {
 
   final _DanmakuFields _fields;
 
+  /// Danmaku ID as a string.
   String? get id => _fields.id;
+
+  /// Text displayed in the danmaku.
   String? get text => _fields.text;
+
+  /// Playback position at which the danmaku appears.
   num? get time => _fields.time;
 
   @override
@@ -2091,7 +2691,7 @@ class _DanmakuFields {
   JsonObject toJson() => _$DanmakuFieldsToJson(this);
 }
 
-/// A response envelope, preserving the original outer JSON shape.
+/// A typed API response with its original decoded envelope.
 class ApiResponse<T> {
   /// Creates a typed API response.
   const ApiResponse({
@@ -2118,7 +2718,9 @@ class ApiResponse<T> {
   MarkdownText? get markdownMessage =>
       message == null ? null : MarkdownText(message!);
 
-  /// Original response object.
+  /// Original decoded response object, before model parsing or field filtering.
+  ///
+  /// A non-object JSON payload is stored under the `value` key.
   final JsonObject raw;
 }
 
@@ -2154,6 +2756,8 @@ class ApiPage<T> {
 }
 
 /// Known profile fields that callers can update.
+///
+/// Fields with null values are omitted from the request body.
 @JsonSerializable(includeIfNull: false, createFactory: false)
 class ProfileUpdateRequest {
   /// Creates a profile update request.
@@ -2169,16 +2773,33 @@ class ProfileUpdateRequest {
     this.allowPasswordLogin,
   });
 
+  /// New username.
   final String? username;
+
+  /// New email address.
   final String? email;
+
+  /// New phone number.
   final String? phone;
+
+  /// New QQ account identifier.
   final String? qq;
+
+  /// New profile introduction as Markdown source.
   @JsonKey(toJson: _markdownSource)
   final MarkdownText? intro;
+
+  /// New profile gender value in the API's format.
   final String? sex;
+
+  /// New honour title.
   final String? honour;
+
+  /// Whether to show graphic static-image content.
   @JsonKey(name: 'show_seiga_gore')
   final bool? showSeigaGore;
+
+  /// Whether to enable password-based login.
   @JsonKey(name: 'allow_password_login')
   final bool? allowPasswordLogin;
 
@@ -2187,6 +2808,8 @@ class ProfileUpdateRequest {
 }
 
 /// Known fields used to create or update a channel section.
+///
+/// Fields with null values are omitted from the request body.
 @JsonSerializable(includeIfNull: false, createFactory: false)
 class ChannelSectionRequest {
   /// Creates a channel-section request.
@@ -2197,12 +2820,19 @@ class ChannelSectionRequest {
     this.sortOrder,
   });
 
+  /// Display name to assign to the section.
   @JsonKey(name: 'section_name')
   final String? name;
+
+  /// Section description as Markdown source.
   @JsonKey(toJson: _markdownSource)
   final MarkdownText? description;
+
+  /// URL to use for the section icon.
   @JsonKey(name: 'icon_url')
   final String? iconUrl;
+
+  /// Ordering value to assign to the section.
   @JsonKey(name: 'sort_order')
   final int? sortOrder;
 
@@ -2211,15 +2841,24 @@ class ChannelSectionRequest {
 }
 
 /// Known fields that can be edited on a media-library record.
+///
+/// Fields with null values are omitted from the request body.
 @JsonSerializable(includeIfNull: false, createFactory: false)
 class MediaUpdateRequest {
   /// Creates a media update request.
   const MediaUpdateRequest({this.title, this.intro, this.tag, this.coverUrl});
 
+  /// New title for the media record.
   final String? title;
+
+  /// New introduction as Markdown source.
   @JsonKey(toJson: _markdownSource)
   final MarkdownText? intro;
+
+  /// New tag text.
   final String? tag;
+
+  /// URL to use for the media cover.
   @JsonKey(name: 'cover_url')
   final String? coverUrl;
 

@@ -1,4 +1,9 @@
 /// Strongly typed, cross-platform client for OTTOhub APIs.
+///
+/// Create an `OttohubClient` with an explicit request timeout and retry policy.
+/// Service properties expose typed endpoints for videos, posts, messaging, and
+/// other OTTOhub features. Most calls return an `ApiResponse` with a decoded
+/// `data` field and the original response envelope in `raw`.
 library;
 
 export 'src/client.dart';

@@ -21,7 +21,7 @@ class OttohubErrorEvent {
   /// Request URI with sensitive query values redacted.
   final Uri uri;
 
-  /// One-based attempt number.
+  /// One-based HTTP attempt number, or zero if sending has yet to start.
   final int attempt;
 
   /// Whether the SDK will make another attempt.
@@ -46,13 +46,15 @@ class OttohubErrorEvent {
 /// Synchronously records request errors, for example to a logger or telemetry.
 typedef OttohubErrorLogger = void Function(OttohubErrorEvent event);
 
-/// Handles request errors before the SDK rethrows them to the caller.
+/// Handles a reported failure before the SDK retries or completes with an error.
 ///
 /// The callback can update application state or report the error. Its own
 /// failures are isolated so they do not replace the original SDK exception.
 typedef OttohubErrorHandler = FutureOr<void> Function(OttohubErrorEvent event);
 
 /// Redacts credential-like values from a request URI before exposing it.
+///
+/// This covers the URI's user information and recognized query names.
 Uri redactErrorUri(Uri uri) {
   final query = uri.queryParametersAll;
   return uri.replace(

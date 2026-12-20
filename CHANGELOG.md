@@ -1,3 +1,8 @@
+# 1.2.1
+
+* Document the public services, models, pagination, and client lifecycle.
+* Add runnable examples for the public video feed, offline pagination, and streaming image uploads.
+
 # 1.2.0
 
 * Add `MessageService.sendMessage` and `recallMessage`. Read system notices through conversation 0, use the supported inbox page size and accept both current and legacy message list keys.

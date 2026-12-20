@@ -2,6 +2,7 @@ part of '../client.dart';
 
 /// Channel discovery, membership, following, and management endpoints.
 class ChannelService extends _ApiService {
+  /// Creates the channel API for [client]. See [OttohubClient.channels].
   ChannelService(super.client);
 
   /// Creates a one-based page-number pager for channel discovery.
@@ -36,6 +37,7 @@ class ChannelService extends _ApiService {
     );
   }
 
+  /// Lists discoverable channels using one-based [pageNumber] pagination.
   Future<ApiResponse<ApiPage<Channel>>> list({
     int pageNumber = 1,
     int pageSize = 20,
@@ -58,6 +60,7 @@ class ChannelService extends _ApiService {
     cancellationToken: cancellationToken,
   );
 
+  /// Searches channels by [keyword], with an optional [ownerId] filter.
   Future<ApiResponse<ApiPage<Channel>>> search({
     required String keyword,
     String? ownerId,
@@ -76,6 +79,7 @@ class ChannelService extends _ApiService {
     }),
   );
 
+  /// Reads the public details of [channelId].
   Future<ApiResponse<Channel>> detail(String channelId) => object(
     method: 'GET',
     path: '/api/channel/${Uri.encodeComponent(channelId)}',
@@ -83,6 +87,7 @@ class ChannelService extends _ApiService {
     query: tokenQuery(null),
   );
 
+  /// Lists the sections configured within [channelId].
   Future<ApiResponse<ApiPage<ChannelSection>>> sections(String channelId) =>
       page(
         method: 'GET',
@@ -92,6 +97,7 @@ class ChannelService extends _ApiService {
         query: tokenQuery(null),
       );
 
+  /// Lists content references in [channelId] using offset pagination.
   Future<ApiResponse<ApiPage<ChannelContent>>> content(
     String channelId, {
     int offset = 0,
@@ -105,6 +111,7 @@ class ChannelService extends _ApiService {
     query: {'offset': offset, 'num': limit, ...filters},
   );
 
+  /// Reads a channel entry by [type] and [contentId].
   Future<ApiResponse<ChannelContent>> contentItem(
     String channelId,
     String type,
@@ -116,6 +123,8 @@ class ChannelService extends _ApiService {
     model: ChannelContent.new,
   );
 
+  /// Lists channel members by one-based page, with optional [status] and [role]
+  /// filters.
   Future<ApiResponse<ApiPage<ChannelMember>>> members(
     String channelId, {
     int pageNumber = 1,
@@ -135,6 +144,7 @@ class ChannelService extends _ApiService {
     }),
   );
 
+  /// Lists the pending membership requests for [channelId].
   Future<ApiResponse<ApiPage<ChannelMember>>> pendingMembers(
     String channelId, {
     int pageNumber = 1,
@@ -147,6 +157,7 @@ class ChannelService extends _ApiService {
     query: tokenQuery({'page': pageNumber, 'limit': pageSize}),
   );
 
+  /// Requests membership when [join] is true or withdraws the request when false.
   Future<ApiResponse<ApiObject>> membershipRequest(
     String channelId, {
     required bool join,
@@ -158,6 +169,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Removes the current account from the membership of [channelId].
   Future<ApiResponse<ApiObject>> leave(String channelId) => object(
     method: 'DELETE',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/members/me',
@@ -165,6 +177,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Approves or rejects [userId]'s membership request for [channelId].
   Future<ApiResponse<ApiObject>> decideMembership(
     String channelId,
     String userId, {
@@ -179,6 +192,7 @@ class ChannelService extends _ApiService {
     body: tokenBody({'reason': reason, 'verification_code': verificationCode}),
   );
 
+  /// Assigns [role] to [userId] within [channelId].
   Future<ApiResponse<ApiObject>> setMemberRole(
     String channelId,
     String userId,
@@ -191,6 +205,7 @@ class ChannelService extends _ApiService {
     body: tokenBody({'role': role}),
   );
 
+  /// Adds [channelId] to the current account's followed channels.
   Future<ApiResponse<ApiObject>> follow(String channelId) => object(
     method: 'POST',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/follow',
@@ -198,6 +213,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Removes [channelId] from the current account's followed channels.
   Future<ApiResponse<ApiObject>> unfollow(String channelId) => object(
     method: 'DELETE',
     path: '/api/channel/${Uri.encodeComponent(channelId)}/follow',
@@ -205,6 +221,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Lists blocked users for [channelId].
   Future<ApiResponse<ApiPage<ChannelBlacklistEntry>>> blacklist(
     String channelId, {
     int offset = 0,
@@ -217,6 +234,7 @@ class ChannelService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Blocks [userId] within [channelId], with an optional [reason].
   Future<ApiResponse<ApiObject>> addToBlacklist(
     String channelId,
     String userId, {
@@ -228,6 +246,7 @@ class ChannelService extends _ApiService {
     body: tokenBody({'uid': userId, 'reason': reason}),
   );
 
+  /// Removes [userId] from the blacklist for [channelId].
   Future<ApiResponse<ApiObject>> removeFromBlacklist(
     String channelId,
     String userId,
@@ -239,6 +258,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Creates a section within [channelId].
   Future<ApiResponse<ChannelSection>> createSection(
     String channelId,
     ChannelSectionRequest request,
@@ -249,6 +269,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(request.toJson()),
   );
 
+  /// Updates [sectionId] within [channelId].
   Future<ApiResponse<ChannelSection>> updateSection(
     String channelId,
     String sectionId,
@@ -261,6 +282,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(request.toJson()),
   );
 
+  /// Deletes [sectionId] from [channelId].
   Future<ApiResponse<ApiObject>> deleteSection(
     String channelId,
     String sectionId,
@@ -272,6 +294,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Lists announcements for [channelId].
   Future<ApiResponse<ApiPage<ChannelNotice>>> notices(
     String channelId, {
     int offset = 0,
@@ -284,6 +307,9 @@ class ChannelService extends _ApiService {
     query: {'offset': offset, 'num': limit},
   );
 
+  /// Sends [method] to the channel's notices endpoint.
+  ///
+  /// Specify [noticeId] to address an existing notice.
   Future<ApiResponse<ChannelNotice>> manageNotice(
     String channelId, {
     String? noticeId,
@@ -297,6 +323,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Lists the pinned content entries in [channelId].
   Future<ApiResponse<ApiPage<ChannelPin>>> pins(
     String channelId, {
     int offset = 0,
@@ -309,6 +336,10 @@ class ChannelService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Sends [method] to the channel's pins endpoint.
+  ///
+  /// Specify both [type] and [contentId] to address an individual pin. Set
+  /// [reorder] to use the sorting endpoint.
   Future<ApiResponse<ChannelPin>> managePin(
     String channelId, {
     required String method,
@@ -324,6 +355,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Updates [channelId] using the supplied [fields].
   Future<ApiResponse<Channel>> updateChannel(
     String channelId,
     JsonObject fields,
@@ -334,6 +366,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Requests a verification code for transferring ownership of [channelId].
   Future<ApiResponse<ApiObject>> requestTransferCode(
     String channelId,
   ) => object(
@@ -344,6 +377,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Lists channels associated with the current account by one-based page.
   Future<ApiResponse<ApiPage<Channel>>> myChannels({
     int pageNumber = 1,
     int pageSize = 20,
@@ -355,6 +389,7 @@ class ChannelService extends _ApiService {
     query: tokenQuery({'page': pageNumber, 'limit': pageSize}),
   );
 
+  /// Lists followed channels for the current account by one-based page.
   Future<ApiResponse<ApiPage<Channel>>> following({
     int pageNumber = 1,
     int pageSize = 20,
@@ -366,6 +401,7 @@ class ChannelService extends _ApiService {
     query: tokenQuery({'page': pageNumber, 'limit': pageSize}),
   );
 
+  /// Creates a channel using the supplied [fields].
   Future<ApiResponse<Channel>> create(JsonObject fields) => object(
     method: 'POST',
     path: '/api/channel/create',
@@ -373,6 +409,7 @@ class ChannelService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Adds a content reference to [channelId], optionally in [sectionId].
   Future<ApiResponse<ApiObject>> addContent({
     required String channelId,
     required String type,
@@ -389,6 +426,8 @@ class ChannelService extends _ApiService {
     }),
   );
 
+  /// Removes a content reference identified by [type] and [contentId] from
+  /// [channelId].
   Future<ApiResponse<ApiObject>> removeContent({
     required String channelId,
     required String type,

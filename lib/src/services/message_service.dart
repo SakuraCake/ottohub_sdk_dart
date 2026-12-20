@@ -2,14 +2,17 @@ part of '../client.dart';
 
 /// Private conversations, system messages, replies, and mentions.
 class MessageService extends _ApiService {
+  /// Creates the messaging API for [client]. See [OttohubClient.messages].
   MessageService(super.client);
 
-  /// The deployed inbox uses 12 rows. The generic page size of 20 is rejected.
+  /// Default page size for the conversation list endpoint.
   static const conversationPageSize = 12;
 
   /// OTTOhub delivers system notices in the reserved conversation with UID 0.
   static const systemUserId = '0';
 
+  /// Lists conversations in descending time order using [conversationPageSize] by
+  /// default.
   Future<ApiResponse<ApiPage<User>>> conversations({
     int offset = 0,
     int limit = conversationPageSize,
@@ -22,6 +25,7 @@ class MessageService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit, 'if_time_desc': 1}),
   );
 
+  /// Lists messages from the conversation with [userId] in descending time order.
   Future<ApiResponse<ApiPage<ApiObject>>> conversationMessages(
     String userId, {
     int offset = 0,
@@ -35,7 +39,10 @@ class MessageService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit, 'if_time_desc': 1}),
   );
 
-  /// Sends a private message to a user, not the system conversation.
+  /// Sends a private [message] to a positive user ID in [receiver].
+  ///
+  /// Blank messages are rejected. Line breaks are sent as literal `\n`
+  /// sequences in the message text.
   Future<ApiResponse<ApiObject>> sendMessage({
     required int receiver,
     required String message,
@@ -61,6 +68,7 @@ class MessageService extends _ApiService {
     );
   }
 
+  /// Applies [fields] to the current account's conversation state.
   Future<ApiResponse<ApiObject>> updateConversation(JsonObject fields) =>
       object(
         method: 'PATCH',
@@ -69,6 +77,7 @@ class MessageService extends _ApiService {
         body: tokenBody(fields),
       );
 
+  /// Applies [fields] to messages in the conversation with [userId].
   Future<ApiResponse<ApiObject>> updateConversationMessages(
     String userId,
     JsonObject fields,
@@ -79,6 +88,7 @@ class MessageService extends _ApiService {
     body: tokenBody(fields),
   );
 
+  /// Reads the current account's unread private-message count.
   Future<ApiResponse<ApiObject>> unreadCount() => object(
     method: 'GET',
     path: '/api/im/unread-count',
@@ -86,13 +96,13 @@ class MessageService extends _ApiService {
     query: tokenQuery(null),
   );
 
-  /// Reads notices without marking them as read. /api/im/messages is for POST.
+  /// Lists notices in the reserved system conversation without marking them read.
   Future<ApiResponse<ApiPage<ApiObject>>> systemMessages({
     int offset = 0,
     int limit = 20,
   }) => conversationMessages(systemUserId, offset: offset, limit: limit);
 
-  /// Recalls an outgoing private message using its server-assigned msg_id.
+  /// Recalls an outgoing message by its positive, server-assigned `msg_id`.
   Future<ApiResponse<ApiObject>> recallMessage(int messageId) {
     if (messageId <= 0) {
       throw ArgumentError.value(
@@ -104,6 +114,7 @@ class MessageService extends _ApiService {
     return _deleteMessage(messageId.toString());
   }
 
+  /// Deletes the system notice identified by its message [id].
   Future<ApiResponse<ApiObject>> deleteSystemMessage(String id) =>
       _deleteMessage(id);
 
@@ -114,6 +125,7 @@ class MessageService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Lists comment-reply notifications for the current account.
   Future<ApiResponse<ApiPage<CommentReplyNotification>>> commentReplies({
     int offset = 0,
     int limit = 20,
@@ -126,15 +138,19 @@ class MessageService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Reads the current account's unread comment-reply count.
   Future<ApiResponse<ApiObject>> commentRepliesUnreadCount() =>
       _notificationUnread('comment-replies');
 
+  /// Marks the comment-reply notification with [id] as read.
   Future<ApiResponse<ApiObject>> markCommentReplyRead(String id) =>
       _markNotificationRead('comment-replies', id);
 
+  /// Marks all comment-reply notifications for the current account as read.
   Future<ApiResponse<ApiObject>> markAllCommentRepliesRead() =>
       _markAllNotificationsRead('comment-replies');
 
+  /// Lists @mention notifications for the current account.
   Future<ApiResponse<ApiPage<MentionNotification>>> mentions({
     int offset = 0,
     int limit = 20,
@@ -147,12 +163,15 @@ class MessageService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Reads the current account's unread mention count.
   Future<ApiResponse<ApiObject>> mentionsUnreadCount() =>
       _notificationUnread('mentions');
 
+  /// Marks the mention notification with [id] as read.
   Future<ApiResponse<ApiObject>> markMentionRead(String id) =>
       _markNotificationRead('mentions', id);
 
+  /// Marks all mention notifications for the current account as read.
   Future<ApiResponse<ApiObject>> markAllMentionsRead() =>
       _markAllNotificationsRead('mentions');
 

@@ -2,8 +2,10 @@ part of '../client.dart';
 
 /// Moderation queues, reports, decisions, appeals, and audit logs.
 class ModerationService extends _ApiService {
+  /// Creates the moderation API for [client]. See [OttohubClient.moderation].
   ModerationService(super.client);
 
+  /// Resource kinds accepted by [queue] and [decide].
   static const queueKinds = <String>{
     'videos',
     'blogs',
@@ -18,6 +20,9 @@ class ModerationService extends _ApiService {
     'seiga-comments',
   };
 
+  /// Lists pending moderation records for a supported [kind].
+  ///
+  /// Set [includeVoted] to include records on which the reviewer has voted.
   Future<ApiResponse<ApiPage<ModerationQueueItem>>> queue(
     String kind, {
     int offset = 0,
@@ -38,6 +43,7 @@ class ModerationService extends _ApiService {
     );
   }
 
+  /// Approves or rejects a moderation record of [kind] from [queueKinds].
   Future<ApiResponse<ApiObject>> decide({
     required String kind,
     required String id,
@@ -54,6 +60,7 @@ class ModerationService extends _ApiService {
     );
   }
 
+  /// Reports content of the specified plural [kind], such as `videos` or `blogs`.
   Future<ApiResponse<ApiObject>> report({
     required String kind,
     required String id,
@@ -78,6 +85,8 @@ class ModerationService extends _ApiService {
     );
   }
 
+  /// Appeals a moderation decision for a singular [kind], such as `video` or
+  /// `blog`.
   Future<ApiResponse<ApiObject>> appeal({
     required String kind,
     required String id,
@@ -103,6 +112,8 @@ class ModerationService extends _ApiService {
     );
   }
 
+  /// Lists moderation log entries, optionally filtered by [auditType] and
+  /// [action].
   Future<ApiResponse<ApiPage<ModerationLog>>> logs({
     int offset = 0,
     int limit = 20,
@@ -123,6 +134,7 @@ class ModerationService extends _ApiService {
     }),
   );
 
+  /// Reads the current account's unread moderation-log count.
   Future<ApiResponse<ApiObject>> unreadCount() => object(
     method: 'GET',
     path: '/api/moderation/logs/unread-count',

@@ -2,8 +2,12 @@ part of '../client.dart';
 
 /// Video and blog collection endpoints.
 class CollectionService extends _ApiService {
+  /// Creates the collection API for [client]. See [OttohubClient.collections].
   CollectionService(super.client);
 
+  /// Lists the collection names belonging to [userId].
+  ///
+  /// Use `videos` or `blogs` for [type].
   Future<ApiResponse<ApiPage<String>>> collections({
     required String type,
     required String userId,
@@ -39,6 +43,10 @@ class CollectionService extends _ApiService {
     );
   }
 
+  /// Lists generic items in [userId]'s named [collection].
+  ///
+  /// Use `videos` or `blogs` for [type], or call [videoItems] or [blogItems]
+  /// for typed records.
   Future<ApiResponse<ApiPage<ApiObject>>> items({
     required String type,
     required String userId,
@@ -107,6 +115,9 @@ class CollectionService extends _ApiService {
     },
   );
 
+  /// Reads the collection assigned to [contentId], including its items.
+  ///
+  /// Use `videos` or `blogs` for [type].
   Future<ApiResponse<CollectionDetail>> itemCollection({
     required String type,
     required String contentId,
@@ -125,6 +136,9 @@ class CollectionService extends _ApiService {
     );
   }
 
+  /// Sets the collection assignment for [contentId] using [fields].
+  ///
+  /// Use `videos` or `blogs` for [type].
   Future<ApiResponse<ApiObject>> setItemCollection({
     required String type,
     required String contentId,
@@ -140,6 +154,9 @@ class CollectionService extends _ApiService {
     );
   }
 
+  /// Updates [contentId]'s collection ordering using [fields].
+  ///
+  /// Use `videos` or `blogs` for [type].
   Future<ApiResponse<ApiObject>> setSortOrder({
     required String type,
     required String contentId,

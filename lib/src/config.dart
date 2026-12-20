@@ -6,6 +6,9 @@ import 'response_cache.dart';
 import 'transport.dart';
 
 /// Creates one idempotency key for an unsafe request before its first attempt.
+///
+/// [method] is uppercase and [uri] has recognized credential values redacted.
+/// Return `null` or an empty string to disable retries for that request.
 typedef OttohubIdempotencyKeyProvider = String? Function({
   required String method,
   required Uri uri,
@@ -13,7 +16,7 @@ typedef OttohubIdempotencyKeyProvider = String? Function({
 
 /// Controls validation of API response object and list shapes.
 enum JsonParsingMode {
-  /// Rejects missing or incorrectly typed response fields.
+  /// Validates expected response shapes and known field types.
   strict,
 
   /// Converts common scalar mismatches and skips malformed list entries.
@@ -43,7 +46,8 @@ class RetryPolicy {
   /// Maximum total attempts, including the initial request.
   final int maxAttempts;
 
-  /// Delay before the first retry.
+  /// Base delay before the first retry. A longer server `Retry-After` can
+  /// extend the wait within the request time budget.
   final Duration initialDelay;
 
   /// Multiplier applied to the delay after every retry.
@@ -52,9 +56,13 @@ class RetryPolicy {
   /// HTTP response codes considered transient.
   final Set<int> retryableStatusCodes;
 
-  /// Whether methods other than GET and HEAD may be retried.
+  /// Whether other HTTP methods are eligible for retry with an idempotency key.
   final bool retryUnsafeRequests;
 
+  /// Returns the configured backoff after the one-based [attempt] number.
+  ///
+  /// An [attempt] of `1` returns [initialDelay]. Each subsequent attempt
+  /// multiplies the previous delay by [multiplier].
   Duration delayForAttempt(int attempt) {
     final factor = _integerPower(multiplier, attempt - 1);
     return Duration(
@@ -74,9 +82,16 @@ class RetryPolicy {
 /// Creates a WebSocket channel for the given URI.
 typedef WebSocketConnector = WebSocketChannel Function(Uri uri);
 
-/// Required runtime configuration for [OttohubClient].
+/// Runtime configuration for `OttohubClient`.
 class OttohubOptions {
-  /// Creates client options. Timeout and retry behavior must be explicit.
+  /// Creates client options with explicit timeout and retry behavior.
+  ///
+  /// Timeouts and [maxResponseBytes] must be positive. Custom base URIs must
+  /// be absolute and include an authority.
+  ///
+  /// Use [httpClient] to retain ownership of a `package:http` client or
+  /// [httpTransport] to give the SDK ownership of a custom transport. Provide
+  /// at most one. The SDK creates and owns the default client.
   OttohubOptions({
     required this.requestTimeout,
     Duration? uploadTimeout,
@@ -86,11 +101,7 @@ class OttohubOptions {
     Uri? chatBaseUri,
     Uri? downloadBaseUri,
     Uri? liveBaseUri,
-
-    /// A caller-owned client that remains open after [OttohubClient.close].
     http.Client? httpClient,
-
-    /// An SDK-managed transport that is closed by [OttohubClient.close].
     OttohubHttpTransport? httpTransport,
     WebSocketConnector? webSocketConnector,
     this.responseCache,
@@ -99,7 +110,7 @@ class OttohubOptions {
     this.errorHandler,
     this.idempotencyKeyProvider,
     this.jsonParsingMode = JsonParsingMode.lenient,
-    this.userAgent = 'ottohub_sdk_dart/1.2.0',
+    this.userAgent = 'ottohub_sdk_dart/1.2.1',
   }) : uploadTimeout = uploadTimeout ?? requestTimeout,
        apiBaseUri = apiBaseUri ?? Uri.https('api.ottohub.cn', ''),
        chatBaseUri = chatBaseUri ?? Uri.https('api-chat.ottohub.cn', ''),
@@ -132,14 +143,16 @@ class OttohubOptions {
   /// Download center API base URI.
   final Uri downloadBaseUri;
 
-  /// OTTOhub live site API base URI.
+  /// API base URI for the independently operated `otoo.live` platform.
   final Uri liveBaseUri;
 
-  /// Request timeout, required at initialization.
+  /// Time budget for HTTP attempts, response reads, and retry delays for one
+  /// API request.
   final Duration requestTimeout;
 
   /// Time budget per multipart image or presigned file transfer.
-  /// Defaults to [requestTimeout] for existing clients.
+  ///
+  /// Defaults to [requestTimeout].
   final Duration uploadTimeout;
 
   /// Maximum body bytes read from an API or upload response. Defaults to 32 MiB.
@@ -154,7 +167,9 @@ class OttohubOptions {
   /// HTTP transport used for API requests and uploads.
   final OttohubHttpTransport httpTransport;
 
-  /// Optional cache for successful GET responses. Use one cache per client.
+  /// Optional cache for eligible successful GET responses.
+  ///
+  /// Use one cache per client. Token changes and API mutations clear it.
   final OttohubResponseCache? responseCache;
 
   /// Hide the universal 吉吉国民 title in decoded API data.
@@ -164,7 +179,8 @@ class OttohubOptions {
   /// Optional callback for recording each failed or retryable request attempt.
   final OttohubErrorLogger? errorLogger;
 
-  /// Optional callback invoked before a request error is rethrown.
+  /// Optional callback awaited after a reported failure, before retrying or
+  /// rethrowing the error.
   final OttohubErrorHandler? errorHandler;
 
   /// Supplies a key when unsafe retries are enabled.

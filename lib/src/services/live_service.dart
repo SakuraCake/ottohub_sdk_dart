@@ -5,6 +5,7 @@ part of '../client.dart';
 /// The platform is independently operated and uses a separate Bearer token.
 /// The observed API has no confirmed exchange from a main-site token.
 class OtooLiveService extends _ApiService {
+  /// Creates the live-platform API for [client]. See [OttohubClient.otooLive].
   OtooLiveService(super.client);
 
   /// Logs in with a UID or email and password.

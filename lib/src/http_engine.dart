@@ -12,23 +12,32 @@ import 'exceptions.dart';
 import 'models.dart';
 import 'response_cache.dart';
 
+/// Converts the decoded response payload into the requested result type.
 typedef JsonDecoder<T> = T Function(Object? value);
 
 /// A one-shot file upload. Its stream cannot be replayed after a failure.
 typedef ImageForm = ({String token, http.MultipartFile image});
 
+/// Executes API requests and uploads for an SDK client.
 class HttpEngine {
+  /// Creates an engine using the supplied request and transport options.
   HttpEngine(this.options);
 
+  /// Configuration shared by API requests and storage transfers.
   final OttohubOptions options;
   int _cacheGeneration = 0;
   int _activeMutations = 0;
 
+  /// Clears cached responses and prevents older requests from caching results.
   void invalidateCache() {
     _cacheGeneration++;
     options.responseCache?.clear();
   }
 
+  /// Sends an API request and converts its payload with [decode].
+  ///
+  /// Uses the configured retry and timeout policies. [cacheResponse] controls
+  /// cache eligibility for this request.
   Future<ApiResponse<T>> request<T>({
     required Uri uri,
     required String method,
@@ -303,6 +312,10 @@ class HttpEngine {
     }
   }
 
+  /// Streams [bytes] in a single PUT to a presigned storage [uri].
+  ///
+  /// The upload budget covers streaming the file and reading the response.
+  /// The engine returns the bounded response body after a successful transfer.
   Future<http.Response> upload({
     required Uri uri,
     required Stream<List<int>> bytes,

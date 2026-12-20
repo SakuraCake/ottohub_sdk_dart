@@ -25,10 +25,12 @@ abstract interface class OttohubValidatingResponseCache
 
 /// In-memory least-recently-used cache for successful GET responses.
 ///
-/// Caching is opt-in. Responses with `Cache-Control: no-store` or `no-cache`
-/// are excluded by the SDK before this cache is called.
+/// Assign it to `OttohubOptions.responseCache` to enable caching. The SDK
+/// excludes responses marked `Cache-Control: no-store`. Responses marked
+/// `no-cache` can be retained for revalidation when they carry a validator.
+/// Expired entries stay available for revalidation until eviction or [clear].
 class MemoryOttohubResponseCache implements OttohubValidatingResponseCache {
-  /// Creates a bounded cache with a fixed lifetime for each response.
+  /// Creates a cache with positive limits for freshness, entries, and bytes.
   MemoryOttohubResponseCache({
     required this.maxAge,
     required this.maxEntries,
@@ -45,7 +47,7 @@ class MemoryOttohubResponseCache implements OttohubValidatingResponseCache {
     }
   }
 
-  /// Maximum age of a cached response.
+  /// Maximum freshness lifetime. Server cache headers can shorten it.
   final Duration maxAge;
 
   /// Maximum number of responses retained in memory.

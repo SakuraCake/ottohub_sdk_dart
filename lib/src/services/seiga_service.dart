@@ -2,6 +2,7 @@ part of '../client.dart';
 
 /// Static-image APIs observed in the web client and verified mobile routes.
 class SeigaService extends _ApiService {
+  /// Creates the static-image API for [client]. See [OttohubClient.seiga].
   SeigaService(super.client);
 
   /// Creates an infinite-loading pager for the latest static-image feed.
@@ -32,6 +33,7 @@ class SeigaService extends _ApiService {
     );
   }
 
+  /// Loads recent static-image posts with an optional [isGore] filter.
   Future<ApiResponse<ApiPage<Seiga>>> latest({
     int offset = 0,
     int limit = 20,
@@ -46,6 +48,7 @@ class SeigaService extends _ApiService {
     cancellationToken: cancellationToken,
   );
 
+  /// Reads the static-image record identified by [seigaId].
   Future<ApiResponse<Seiga>> detail(String seigaId) => object(
     method: 'GET',
     path: '/api/seiga/${Uri.encodeComponent(seigaId)}',
@@ -53,6 +56,7 @@ class SeigaService extends _ApiService {
     query: tokenQuery(null),
   );
 
+  /// Lists popular static-image posts.
   Future<ApiResponse<ApiPage<Seiga>>> popular({
     int offset = 0,
     int limit = 20,
@@ -61,9 +65,11 @@ class SeigaService extends _ApiService {
     'num': limit,
   });
 
+  /// Lists static-image posts featured in the hall.
   Future<ApiResponse<ApiPage<Seiga>>> hall({int offset = 0, int limit = 20}) =>
       _page('/api/seiga/hall', 'seiga_list', {'offset': offset, 'num': limit});
 
+  /// Searches static-image posts using offset pagination.
   Future<ApiResponse<ApiPage<Seiga>>> search({
     required String searchTerm,
     int offset = 0,
@@ -74,6 +80,7 @@ class SeigaService extends _ApiService {
     'num': limit,
   });
 
+  /// Lists posts related to a static-image record.
   Future<ApiResponse<ApiPage<Seiga>>> related(
     String seigaId, {
     int offset = 0,
@@ -84,6 +91,7 @@ class SeigaService extends _ApiService {
     {'offset': offset, 'num': limit},
   );
 
+  /// Lists static-image posts published by a user.
   Future<ApiResponse<ApiPage<Seiga>>> byUser(
     String userId, {
     int offset = 0,
@@ -93,6 +101,7 @@ class SeigaService extends _ApiService {
     'num': limit,
   });
 
+  /// Lists popular tags for static-image posts.
   Future<ApiResponse<ApiPage<ApiObject>>> popularTags({int limit = 20}) => page(
     method: 'GET',
     path: '/api/seiga/tags/popular',
@@ -101,6 +110,7 @@ class SeigaService extends _ApiService {
     query: {'num': limit},
   );
 
+  /// Lists public static-image clips.
   Future<ApiResponse<ApiPage<ApiObject>>> publicClips({
     int offset = 0,
     int limit = 20,
@@ -112,6 +122,7 @@ class SeigaService extends _ApiService {
     query: {'offset': offset, 'num': limit},
   );
 
+  /// Loads the static-image ranking feed.
   Future<ApiResponse<ApiPage<Seiga>>> ranking({
     int offset = 0,
     int limit = 20,
@@ -120,6 +131,7 @@ class SeigaService extends _ApiService {
     'num': limit,
   });
 
+  /// Loads static-image posts from accounts the current user follows.
   Future<ApiResponse<ApiPage<Seiga>>> followingTimeline({
     int offset = 0,
     int limit = 20,
@@ -129,6 +141,7 @@ class SeigaService extends _ApiService {
     if (client.token != null) 'token': client.token,
   });
 
+  /// Lists the current account's static-image viewing history.
   Future<ApiResponse<ApiPage<Seiga>>> historyList({
     int offset = 0,
     int limit = 20,
@@ -138,6 +151,7 @@ class SeigaService extends _ApiService {
     if (client.token != null) 'token': client.token,
   });
 
+  /// Lists static-image posts in the current account's creator dashboard.
   Future<ApiResponse<ApiPage<Seiga>>> manageList({
     int offset = 0,
     int limit = 20,
@@ -149,6 +163,7 @@ class SeigaService extends _ApiService {
     if (client.token != null) 'token': client.token,
   });
 
+  /// Lists the current account's static-image clips.
   Future<ApiResponse<ApiPage<ApiObject>>> clips({
     int offset = 0,
     int limit = 20,

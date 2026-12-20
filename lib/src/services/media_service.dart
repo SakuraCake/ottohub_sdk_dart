@@ -2,8 +2,10 @@ part of '../client.dart';
 
 /// Public media search and authenticated media-library operations.
 class MediaService extends _ApiService {
+  /// Creates the media-library API for [client]. See [OttohubClient.media].
   MediaService(super.client);
 
+  /// Searches public media records using optional [searchTerm] and [filters].
   Future<ApiResponse<ApiPage<Media>>> search({
     String? searchTerm,
     int offset = 0,
@@ -22,6 +24,7 @@ class MediaService extends _ApiService {
     },
   );
 
+  /// Lists recent entries in the public media library.
   Future<ApiResponse<ApiPage<Media>>> latest({
     int offset = 0,
     int limit = 20,
@@ -33,6 +36,7 @@ class MediaService extends _ApiService {
     query: {'offset': offset, 'num': limit},
   );
 
+  /// Requests up to [limit] random media-library records.
   Future<ApiResponse<ApiPage<Media>>> random({int limit = 20}) => page(
     method: 'GET',
     path: '/api/media/random',
@@ -41,6 +45,7 @@ class MediaService extends _ApiService {
     query: {'num': limit},
   );
 
+  /// Lists records in the current account's media management view.
   Future<ApiResponse<ApiPage<Media>>> manage({
     int offset = 0,
     int limit = 20,
@@ -53,6 +58,7 @@ class MediaService extends _ApiService {
     body: tokenBody({'offset': offset, 'num': limit, ...filters}),
   );
 
+  /// Reads the media record identified by [mediaId].
   Future<ApiResponse<Media>> detail(String mediaId) => call(
     method: 'GET',
     path: '/api/media/${Uri.encodeComponent(mediaId)}',
@@ -67,6 +73,7 @@ class MediaService extends _ApiService {
     },
   );
 
+  /// Deletes the media entry identified by [mediaId].
   Future<ApiResponse<ApiObject>> delete(String mediaId) => object(
     method: 'DELETE',
     path: '/api/media/${Uri.encodeComponent(mediaId)}',
@@ -74,6 +81,7 @@ class MediaService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Sends a favorite action for [mediaId] as the current account.
   Future<ApiResponse<ApiObject>> favorite(String mediaId) => object(
     method: 'POST',
     path: '/api/media/${Uri.encodeComponent(mediaId)}/favorite',
@@ -81,6 +89,7 @@ class MediaService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Reports [mediaId] with the supplied [reason].
   Future<ApiResponse<ApiObject>> report({
     required String mediaId,
     required String reason,
@@ -91,6 +100,7 @@ class MediaService extends _ApiService {
     body: tokenBody({'reason': reason}),
   );
 
+  /// Updates the metadata of [mediaId] using [request].
   Future<ApiResponse<Media>> update(
     String mediaId,
     MediaUpdateRequest request,
@@ -101,6 +111,7 @@ class MediaService extends _ApiService {
     body: tokenBody(request.toJson()),
   );
 
+  /// Appeals a moderation decision for [mediaId].
   Future<ApiResponse<ApiObject>> appeal(String mediaId, {String? reason}) =>
       object(
         method: 'POST',
@@ -109,6 +120,7 @@ class MediaService extends _ApiService {
         body: tokenBody({'reason': reason}),
       );
 
+  /// Lists media records awaiting review.
   Future<ApiResponse<ApiPage<Media>>> audit({int offset = 0, int limit = 20}) =>
       page(
         method: 'GET',
@@ -118,6 +130,7 @@ class MediaService extends _ApiService {
         query: tokenQuery({'offset': offset, 'num': limit}),
       );
 
+  /// Approves or rejects [mediaId] in the review queue.
   Future<ApiResponse<ApiObject>> auditDecision(
     String mediaId, {
     required bool approve,
@@ -130,6 +143,9 @@ class MediaService extends _ApiService {
     body: tokenBody({'reason': reason}),
   );
 
+  /// Lists media directories and files for [type], such as `favorite`.
+  ///
+  /// An empty [objectKey] requests the root directory.
   Future<ApiResponse<MediaDirectoryListing>> directoryList({
     required String type,
     String objectKey = '',
@@ -140,6 +156,7 @@ class MediaService extends _ApiService {
     body: tokenBody({'type': type, 'object_key': objectKey}),
   );
 
+  /// Updates the favorites directory key for [mediaId] and [type].
   Future<ApiResponse<ApiObject>> setObjectKey({
     required String mediaId,
     required String type,

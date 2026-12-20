@@ -8,8 +8,10 @@ typedef _ModelDecoder<T extends ApiObject> = T Function(
 class _ApiService {
   _ApiService(this.client);
 
+  /// The client that owns this service's configuration and session state.
   final OttohubClient client;
 
+  /// Sends a request and decodes its payload with [decode].
   Future<ApiResponse<T>> call<T>({
     required String method,
     required String path,
@@ -32,6 +34,10 @@ class _ApiService {
     cancellationToken: cancellationToken,
   );
 
+  /// Decodes records from [listKey] and reads optional pagination metadata.
+  ///
+  /// [alternateListKey] is used when [listKey] is absent. If the selected list
+  /// key is absent, [singletonKeys] can identify a single-record payload.
   Future<ApiResponse<ApiPage<T>>> page<T extends ApiObject>({
     required String method,
     required String path,
@@ -138,6 +144,7 @@ class _ApiService {
     },
   );
 
+  /// Decodes an object with [model] using the client's JSON parsing mode.
   Future<ApiResponse<T>> object<T extends ApiObject>({
     required String method,
     required String path,
@@ -161,11 +168,13 @@ class _ApiService {
         model(asJsonObject(value), parsingMode: client.options.jsonParsingMode),
   );
 
+  /// Adds the current main-site token to the supplied query parameters.
   JsonObject tokenQuery(Map<String, Object?>? values) => {
     ...?values,
     if (client.token != null) 'token': client.token,
   };
 
+  /// Adds the current main-site token to the supplied JSON body fields.
   JsonObject tokenBody([JsonObject? values]) => {
     ...?values,
     if (client.token != null) 'token': client.token,

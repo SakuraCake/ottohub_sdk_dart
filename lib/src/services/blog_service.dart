@@ -2,6 +2,7 @@ part of '../client.dart';
 
 /// Web blog feed, detail, engagement, history, and creator endpoints.
 class BlogService extends _ApiService {
+  /// Creates the web blog API for [client]. See [OttohubClient.blogs].
   BlogService(super.client);
 
   /// Creates an infinite-loading pager for the latest blog feed.
@@ -32,6 +33,7 @@ class BlogService extends _ApiService {
     );
   }
 
+  /// Loads the latest web blogs using offset pagination.
   Future<ApiResponse<ApiPage<Blog>>> latest({
     int offset = 0,
     int limit = 20,
@@ -46,6 +48,7 @@ class BlogService extends _ApiService {
     cancellationToken: cancellationToken,
   );
 
+  /// Loads popular blogs for the server-defined [timeLimit] window.
   Future<ApiResponse<ApiPage<Blog>>> popular({
     required int timeLimit,
     int? timeStart,
@@ -66,6 +69,7 @@ class BlogService extends _ApiService {
     }),
   );
 
+  /// Loads a page of recommended web blogs.
   Future<ApiResponse<ApiPage<Blog>>> recommended({
     int offset = 0,
     int limit = 20,
@@ -78,6 +82,7 @@ class BlogService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit, 'is_gore': isGore}),
   );
 
+  /// Requests up to [limit] random web blogs.
   Future<ApiResponse<ApiPage<Blog>>> random({int limit = 1, int? isGore}) =>
       page(
         method: 'GET',
@@ -87,6 +92,7 @@ class BlogService extends _ApiService {
         query: tokenQuery({'num': limit, 'is_gore': isGore}),
       );
 
+  /// Searches web blogs for [searchTerm] with offset pagination.
   Future<ApiResponse<ApiPage<Blog>>> search({
     required String searchTerm,
     int offset = 0,
@@ -105,6 +111,7 @@ class BlogService extends _ApiService {
     }),
   );
 
+  /// Reads the details of the blog identified by [blogId].
   Future<ApiResponse<Blog>> detail(String blogId) => object(
     method: 'GET',
     path: '/api/blog/${Uri.encodeComponent(blogId)}/detail',
@@ -112,6 +119,7 @@ class BlogService extends _ApiService {
     query: tokenQuery(null),
   );
 
+  /// Lists web blogs published by [userId].
   Future<ApiResponse<ApiPage<Blog>>> byUser(
     String userId, {
     int offset = 0,
@@ -125,6 +133,7 @@ class BlogService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit, ...filters}),
   );
 
+  /// Deletes the blog identified by [blogId].
   Future<ApiResponse<ApiObject>> delete(String blogId) => object(
     method: 'DELETE',
     path: '/api/blog/${Uri.encodeComponent(blogId)}',
@@ -132,6 +141,7 @@ class BlogService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Sends a like action for [blogId] as the current account.
   Future<ApiResponse<ApiObject>> like(String blogId) => object(
     method: 'POST',
     path: '/api/blog/like/${Uri.encodeComponent(blogId)}',
@@ -139,6 +149,7 @@ class BlogService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Sends a favorite action for [blogId] as the current account.
   Future<ApiResponse<ApiObject>> favorite(String blogId) => object(
     method: 'POST',
     path: '/api/blog/favorite/${Uri.encodeComponent(blogId)}',
@@ -146,6 +157,7 @@ class BlogService extends _ApiService {
     body: tokenBody(),
   );
 
+  /// Lists the current account's favorited blogs.
   Future<ApiResponse<ApiPage<Blog>>> favoriteList({
     int offset = 0,
     int limit = 20,
@@ -157,6 +169,7 @@ class BlogService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Lists the current account's blog reading history.
   Future<ApiResponse<ApiPage<Blog>>> historyList({
     int offset = 0,
     int limit = 20,
@@ -168,6 +181,7 @@ class BlogService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 
+  /// Removes blog history entries by ID or clears the history with [clearAll].
   Future<ApiResponse<ApiObject>> deleteHistory({
     Iterable<String>? blogIds,
     bool clearAll = false,
@@ -181,6 +195,7 @@ class BlogService extends _ApiService {
     }),
   );
 
+  /// Loads an editable blog or draft using the identifiers in [fields].
   Future<ApiResponse<ApiObject>> loadForEdit(JsonObject fields) => object(
     method: 'POST',
     path: '/api/blog/load',
@@ -189,6 +204,7 @@ class BlogService extends _ApiService {
     formEncoded: true,
   );
 
+  /// Saves a blog draft using [fields].
   Future<ApiResponse<ApiObject>> saveDraft(JsonObject fields) => object(
     method: 'POST',
     path: '/api/blog/save',
@@ -197,6 +213,7 @@ class BlogService extends _ApiService {
     formEncoded: true,
   );
 
+  /// Submits a blog for publication using [fields].
   Future<ApiResponse<ApiObject>> submit(JsonObject fields) => object(
     method: 'POST',
     path: '/api/blog/submit',
@@ -205,6 +222,7 @@ class BlogService extends _ApiService {
     formEncoded: true,
   );
 
+  /// Lists blogs in the current account's creator dashboard.
   Future<ApiResponse<ApiPage<Blog>>> manageList({
     int offset = 0,
     int limit = 20,
@@ -217,6 +235,7 @@ class BlogService extends _ApiService {
     query: tokenQuery({'offset': offset, 'num': limit, ...filters}),
   );
 
+  /// Updates the blog identified by [blogId] with [fields].
   Future<ApiResponse<Blog>> update(String blogId, JsonObject fields) => object(
     method: 'PUT',
     path: '/api/blog/${Uri.encodeComponent(blogId)}',
@@ -227,6 +246,7 @@ class BlogService extends _ApiService {
 
 /// Mobile-only post routes confirmed against the official Android client.
 class PostService extends _ApiService {
+  /// Creates the mobile post API for [client]. See [OttohubClient.posts].
   PostService(super.client);
 
   /// Creates an infinite-loading pager for the mobile post feed.
@@ -255,6 +275,7 @@ class PostService extends _ApiService {
     );
   }
 
+  /// Loads the latest entries from the mobile post feed.
   Future<ApiResponse<ApiPage<Post>>> latest({
     int offset = 0,
     int limit = 20,
@@ -264,6 +285,7 @@ class PostService extends _ApiService {
     'num': limit,
   }, cancellationToken: cancellationToken);
 
+  /// Loads popular mobile posts for the server-defined [timeLimit] window.
   Future<ApiResponse<ApiPage<Post>>> popular({
     required int timeLimit,
     int offset = 0,
@@ -274,12 +296,15 @@ class PostService extends _ApiService {
     'num': limit,
   });
 
+  /// Requests up to [limit] random mobile posts.
   Future<ApiResponse<ApiPage<Post>>> random({int limit = 1}) =>
       _list('/api/posts/random', 'post_list', {'num': limit});
 
+  /// Loads a page from the mobile post feed.
   Future<ApiResponse<ApiPage<Post>>> feed({int offset = 0, int limit = 20}) =>
       _list('/api/posts/feed', 'post_list', {'offset': offset, 'num': limit});
 
+  /// Searches mobile posts for [searchTerm] with offset pagination.
   Future<ApiResponse<ApiPage<Post>>> search({
     required String searchTerm,
     int offset = 0,
@@ -290,6 +315,7 @@ class PostService extends _ApiService {
     'num': limit,
   });
 
+  /// Lists mobile posts published by [userId].
   Future<ApiResponse<ApiPage<Post>>> byUser(
     String userId, {
     int offset = 0,
@@ -299,6 +325,7 @@ class PostService extends _ApiService {
     'num': limit,
   });
 
+  /// Loads a page of recommended mobile posts.
   Future<ApiResponse<ApiPage<Post>>> recommended({
     int offset = 0,
     int limit = 20,

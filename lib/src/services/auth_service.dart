@@ -2,6 +2,7 @@ part of '../client.dart';
 
 /// Authentication, user lookup, and profile endpoints.
 class AuthService extends _ApiService {
+  /// Creates the account API for [client]. See [OttohubClient.auth].
   AuthService(super.client);
 
   /// Creates an infinite-loading pager for user search results.
@@ -87,7 +88,7 @@ class AuthService extends _ApiService {
         body: {'email': email},
       );
 
-  /// Registers the active token with the API.
+  /// Sends the current main-site token to the sign-in endpoint.
   Future<ApiResponse<ApiObject>> signIn() => object(
     method: 'POST',
     path: '/api/auth/sign-in',
@@ -126,7 +127,7 @@ class AuthService extends _ApiService {
     }
   }
 
-  /// Updates profile fields.
+  /// Updates the current account's profile with the fields supplied in [request].
   Future<ApiResponse<Profile>> updateProfile(ProfileUpdateRequest request) =>
       object(
         method: 'PATCH',
