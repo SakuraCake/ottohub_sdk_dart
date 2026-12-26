@@ -6,7 +6,7 @@ Cross-platform Dart SDK for the OTTOhub website API and confirmed official Andro
 
 ```yaml
 dependencies:
-  ottohub_sdk_dart: ^1.2.1
+  ottohub_sdk_dart: ^1.2.2
 ```
 
 ## Quick start

@@ -110,7 +110,7 @@ class OttohubOptions {
     this.errorHandler,
     this.idempotencyKeyProvider,
     this.jsonParsingMode = JsonParsingMode.lenient,
-    this.userAgent = 'ottohub_sdk_dart/1.2.1',
+    this.userAgent = 'ottohub_sdk_dart/1.2.2',
   }) : uploadTimeout = uploadTimeout ?? requestTimeout,
        apiBaseUri = apiBaseUri ?? Uri.https('api.ottohub.cn', ''),
        chatBaseUri = chatBaseUri ?? Uri.https('api-chat.ottohub.cn', ''),
