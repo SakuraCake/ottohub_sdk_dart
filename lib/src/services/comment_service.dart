@@ -152,10 +152,14 @@ class CommentService extends _ApiService {
     method: 'GET',
     path: '/api/danmaku/${Uri.encodeComponent(videoId)}',
     listKey: 'data',
+    allowBareList: true,
     model: Danmaku.new,
   );
 
   /// Posts a danmaku at [time] in the video with the supplied display settings.
+  ///
+  /// [mode] is 1 (scroll), 4 (bottom) or 5 (top). [color] uses RGB or ARGB.
+  /// [fontSize] is in pixels. Set [render] to 0 for the default renderer.
   Future<ApiResponse<ApiObject>> sendDanmaku({
     required String videoId,
     required String text,
@@ -169,13 +173,19 @@ class CommentService extends _ApiService {
     path: '/api/danmaku',
     model: ApiObject.new,
     body: tokenBody({
-      'vid': videoId,
+      'vid': int.parse(videoId),
       'text': text,
       'time': time,
-      'mode': mode,
-      'color': color,
-      'font_size': fontSize,
-      'render': render,
+      'mode': switch (mode) {
+        1 => 'scroll',
+        4 => 'bottom',
+        5 => 'top',
+        _ => throw ArgumentError.value(mode, 'mode'),
+      },
+      // The read endpoint adds a leading '#', but POST rejects it.
+      'color': (color & 0xffffff).toRadixString(16).padLeft(6, '0'),
+      'font_size': '${fontSize.toString().replaceFirst(RegExp(r'\.0$'), '')}px',
+      'render': render == 0 ? '' : render.toString(),
     }),
   );
 

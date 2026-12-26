@@ -2681,7 +2681,9 @@ class _DanmakuFields {
     required JsonParsingMode parsingMode,
   }) => _$DanmakuFieldsFromJson(
     _prepareApiModelJson(
-      json,
+      json['danmaku_id'] is int
+          ? {...json, 'danmaku_id': json['danmaku_id'].toString()}
+          : json,
       parsingMode: parsingMode,
       stringFields: {'danmaku_id', 'text'},
       numberFields: {'time'},

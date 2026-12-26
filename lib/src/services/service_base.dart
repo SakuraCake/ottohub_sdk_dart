@@ -44,6 +44,7 @@ class _ApiService {
     required String listKey,
     required _ModelDecoder<T> model,
     String? alternateListKey,
+    bool allowBareList = false,
     List<String> singletonKeys = const [],
     String? totalKey,
     ApiHost host = ApiHost.main,
@@ -61,6 +62,9 @@ class _ApiService {
     cancellationToken: cancellationToken,
     decode: (value) {
       final parsingMode = client.options.jsonParsingMode;
+      if (allowBareList && value is List) {
+        value = <String, Object?>{listKey: value};
+      }
       if (value is! Map && parsingMode == JsonParsingMode.strict) {
         throw FormatException('Expected an object for $path response data.');
       }

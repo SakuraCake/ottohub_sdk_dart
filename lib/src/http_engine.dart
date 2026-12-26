@@ -774,7 +774,18 @@ class HttpEngine {
       errorType: error.runtimeType.toString(),
       message: _safeErrorMessage(error, uri),
       statusCode: error is OttohubApiException ? error.statusCode : null,
-      apiCode: error is OttohubApiException ? error.apiCode : null,
+      apiCode: error is OttohubApiException
+          ? error.apiCode ??
+                switch (error.message) {
+                  'system_error' ||
+                  'error_color' ||
+                  'error_mode' ||
+                  'error_font_size' ||
+                  'error_render' ||
+                  'error_time' => error.message,
+                  _ => null,
+                }
+          : null,
       stackTrace: stackTrace,
     );
     try {

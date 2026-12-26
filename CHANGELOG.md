@@ -1,3 +1,8 @@
+# Unreleased
+
+* Fix danmaku submission by encoding the mode, RGB color, font size and renderer in the API's wire format. Decode bare danmaku lists as typed items.
+* Include known danmaku error identifiers in SDK error events when the response omits a code.
+
 # 1.2.1
 
 * Document the public services, models, pagination, and client lifecycle.
