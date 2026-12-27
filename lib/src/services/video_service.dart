@@ -334,14 +334,14 @@ class VideoService extends _ApiService {
   );
 
   /// Lists video staff invitations for the current account.
-  Future<ApiResponse<ApiPage<ApiObject>>> staffInvites({
+  Future<ApiResponse<ApiPage<StaffInvite>>> staffInvites({
     int offset = 0,
     int limit = 20,
   }) => page(
     method: 'GET',
     path: '/api/video/staff/invites',
     listKey: 'invite_list',
-    model: ApiObject.new,
+    model: StaffInvite.new,
     query: tokenQuery({'offset': offset, 'num': limit}),
   );
 

@@ -112,26 +112,41 @@ class FollowingService extends _ApiService {
   );
 
   /// Reads the current account's following auto-reply settings.
-  Future<ApiResponse<ApiObject>> getAutoReply() => object(
+  Future<ApiResponse<FollowingAutoReply>> getAutoReply() => object(
     method: 'GET',
     path: '/api/following/auto_reply',
-    model: ApiObject.new,
+    model: FollowingAutoReply.new,
     query: tokenQuery(null),
   );
 
-  /// Updates the current account's following auto-reply settings with [fields].
-  Future<ApiResponse<ApiObject>> updateAutoReply(JsonObject fields) => object(
-    method: 'PUT',
-    path: '/api/following/auto_reply',
-    model: ApiObject.new,
-    body: tokenBody(fields),
-  );
+  /// Saves the reply sent to new followers, retaining the text when disabled.
+  Future<ApiResponse<FollowingAutoReply>> setAutoReply({
+    required bool enabled,
+    required String message,
+  }) {
+    if (enabled && message.trim().isEmpty) {
+      throw ArgumentError('An enabled auto-reply requires a message.');
+    }
+    if (message.length > FollowingAutoReply.maxLength) {
+      throw ArgumentError('Auto-reply exceeds the 222 UTF-16 code unit limit.');
+    }
+    return updateAutoReply({'enabled': enabled ? 1 : 0, 'message': message});
+  }
+
+  /// Sends raw configuration fields. Prefer [setAutoReply] for validated input.
+  Future<ApiResponse<FollowingAutoReply>> updateAutoReply(JsonObject fields) =>
+      object(
+        method: 'PUT',
+        path: '/api/following/auto_reply',
+        model: FollowingAutoReply.new,
+        body: tokenBody(fields),
+      );
 
   /// Removes the current account's following auto-reply settings.
-  Future<ApiResponse<ApiObject>> deleteAutoReply() => object(
+  Future<ApiResponse<FollowingAutoReply>> deleteAutoReply() => object(
     method: 'DELETE',
     path: '/api/following/auto_reply',
-    model: ApiObject.new,
+    model: FollowingAutoReply.new,
     body: tokenBody(),
   );
 

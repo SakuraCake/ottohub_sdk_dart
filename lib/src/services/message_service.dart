@@ -68,7 +68,8 @@ class MessageService extends _ApiService {
     );
   }
 
-  /// Applies [fields] to the current account's conversation state.
+  /// Low-level PATCH retained for compatibility. The website does not use
+  /// this as a read receipt.
   Future<ApiResponse<ApiObject>> updateConversation(JsonObject fields) =>
       object(
         method: 'PATCH',
@@ -77,7 +78,8 @@ class MessageService extends _ApiService {
         body: tokenBody(fields),
       );
 
-  /// Applies [fields] to messages in the conversation with [userId].
+  /// Low-level PATCH retained for compatibility. No read-receipt request
+  /// body was observed for this route.
   Future<ApiResponse<ApiObject>> updateConversationMessages(
     String userId,
     JsonObject fields,
@@ -96,7 +98,7 @@ class MessageService extends _ApiService {
     query: tokenQuery(null),
   );
 
-  /// Lists notices in the reserved system conversation without marking them read.
+  /// Lists notices in the reserved system conversation using a GET request.
   Future<ApiResponse<ApiPage<ApiObject>>> systemMessages({
     int offset = 0,
     int limit = 20,
@@ -129,13 +131,22 @@ class MessageService extends _ApiService {
   Future<ApiResponse<ApiPage<CommentReplyNotification>>> commentReplies({
     int offset = 0,
     int limit = 20,
+    int? kind,
+    int? contentType,
+    bool? isRead,
   }) => page(
     method: 'GET',
     path: '/api/im/comment-replies',
     listKey: 'list',
     totalKey: 'total',
     model: CommentReplyNotification.new,
-    query: tokenQuery({'offset': offset, 'num': limit}),
+    query: tokenQuery({
+      'offset': offset,
+      'num': limit,
+      'kind': ?kind,
+      'content_type': ?contentType,
+      if (isRead != null) 'is_read': isRead ? 1 : 0,
+    }),
   );
 
   /// Reads the current account's unread comment-reply count.
@@ -154,13 +165,22 @@ class MessageService extends _ApiService {
   Future<ApiResponse<ApiPage<MentionNotification>>> mentions({
     int offset = 0,
     int limit = 20,
+    int? contextType,
+    int? contentType,
+    bool? isRead,
   }) => page(
     method: 'GET',
     path: '/api/im/mentions',
     listKey: 'list',
     totalKey: 'total',
     model: MentionNotification.new,
-    query: tokenQuery({'offset': offset, 'num': limit}),
+    query: tokenQuery({
+      'offset': offset,
+      'num': limit,
+      'context_type': ?contextType,
+      'content_type': ?contentType,
+      if (isRead != null) 'is_read': isRead ? 1 : 0,
+    }),
   );
 
   /// Reads the current account's unread mention count.

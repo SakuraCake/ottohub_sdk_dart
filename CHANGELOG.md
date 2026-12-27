@@ -1,3 +1,8 @@
+# 1.3.0
+
+* Add typed following auto-replies and validate the website's message format in following.setAutoReply.
+* Decode video staff invitations as typed records and support reply and mention filters.
+
 # 1.2.2
 
 * Fix danmaku submission by encoding the mode, RGB color, font size and renderer in the API's wire format. Decode bare danmaku lists as typed items.

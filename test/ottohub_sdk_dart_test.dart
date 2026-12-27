@@ -673,6 +673,122 @@ void main() {
     );
 
     test(
+      'auto-reply preserves disabled text and sends numeric flags',
+      () async {
+        final requests = <http.Request>[];
+        final client = OttohubClient(
+          token: 'test',
+          options: optionsFor(
+            MockClient((request) async {
+              requests.add(request);
+              expect(request.url.path, '/api/following/auto_reply');
+              final enabled = request.method == 'PUT'
+                  ? jsonDecode(request.body)['enabled']
+                  : 0;
+              return http.Response(
+                jsonEncode({
+                  'status': 'success',
+                  'data': {
+                    'configured': request.method != 'DELETE',
+                    'enabled': enabled,
+                    'message': 'hello',
+                  },
+                }),
+                200,
+              );
+            }),
+          ),
+        );
+        addTearDown(client.close);
+        final following = client.following;
+        final current = (await following.getAutoReply()).data;
+        expect(
+          (current.configured, current.enabled, current.message),
+          (true, false, 'hello'),
+        );
+        expect(requests.single.url.queryParameters, {'token': 'test'});
+        for (final enabled in [true, false]) {
+          final saved = await following.setAutoReply(
+            enabled: enabled,
+            message: 'hello',
+          );
+          expect(saved.data.enabled, enabled);
+          expect(jsonDecode(requests.last.body), {
+            'token': 'test',
+            'enabled': enabled ? 1 : 0,
+            'message': 'hello',
+          });
+        }
+        expect((await following.deleteAutoReply()).data.configured, isFalse);
+        expect(jsonDecode(requests.last.body), {'token': 'test'});
+        for (final text in ['   ', '🎬' * 112]) {
+          expect(
+            () => following.setAutoReply(enabled: true, message: text),
+            throwsArgumentError,
+          );
+        }
+        expect(requests.map((r) => r.method), ['GET', 'PUT', 'PUT', 'DELETE']);
+      },
+    );
+
+    test('notification filters preserve zero and omit unset fields', () async {
+      final queries = <Map<String, String>>[];
+      final client = OttohubClient(
+        token: 'test',
+        options: optionsFor(
+          MockClient((request) async {
+            expect(request.method, 'GET');
+            queries.add(request.url.queryParameters);
+            return http.Response('{"data":{"list":[],"total":0}}', 200);
+          }),
+        ),
+      );
+      addTearDown(client.close);
+      await client.messages.commentReplies(
+        kind: 0,
+        contentType: 1,
+        isRead: false,
+      );
+      await client.messages.mentions(
+        contextType: 2,
+        contentType: 1,
+        isRead: true,
+      );
+      await client.messages.mentions();
+      const defaults = {'token': 'test', 'offset': '0', 'num': '20'};
+      expect(queries, [
+        {...defaults, 'kind': '0', 'content_type': '1', 'is_read': '0'},
+        {...defaults, 'context_type': '2', 'content_type': '1', 'is_read': '1'},
+        defaults,
+      ]);
+    });
+
+    test(
+      'staff invitations distinguish invitation, owner and video IDs',
+      () async {
+        final client = OttohubClient(
+          options: optionsFor(
+            MockClient((request) async {
+              expect(request.url.path, '/api/video/staff/invites');
+              return http.Response(
+                '{"data":{"invite_list":[{"id":4,"vid":"12","owner_uid":3,"owner_username":"A","invited_at":"2026-12-27"}],"total_count":5}}',
+                200,
+              );
+            }),
+          ),
+        );
+        addTearDown(client.close);
+        final page = (await client.videos.staffInvites()).data;
+        final item = page.items.single;
+        expect(
+          (item.id, item.videoId, item.ownerId, item.ownerName, item.invitedAt),
+          ('4', '12', '3', 'A', '2026-12-27'),
+        );
+        expect(page.totalCount, 5);
+      },
+    );
+
+    test(
       'parses observed chat history and multipart presigned responses',
       () async {
         final httpClient = MockClient((request) async {

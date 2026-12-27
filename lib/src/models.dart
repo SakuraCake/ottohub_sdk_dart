@@ -598,6 +598,69 @@ class MentionNotification extends _ObservedApiObject {
   int? get contextType => integer('context_type');
 }
 
+/// Following auto-reply configuration returned by the main site.
+class FollowingAutoReply extends _ObservedApiObject {
+  /// Website limit measured in UTF-16 code units, as in [String.length].
+  static const maxLength = 222;
+
+  /// Creates a following auto-reply configuration.
+  FollowingAutoReply(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {'message'},
+        integers: const {'enabled'},
+        booleans: const {'configured'},
+      );
+
+  /// Whether an auto-reply has been configured.
+  bool? get configured => boolean('configured');
+
+  /// Whether the configured auto-reply is enabled.
+  bool? get enabled => boolean('enabled');
+
+  /// Auto-reply text, named `message` by the website API.
+  String? get message => string('message');
+}
+
+/// A video staff invitation in the current account's inbox.
+class StaffInvite extends _ObservedApiObject {
+  /// Creates a staff invitation from decoded JSON.
+  StaffInvite(super.json, {super.parsingMode = JsonParsingMode.lenient})
+    : super(
+        strings: const {
+          'role',
+          'invited_at',
+          'video_title',
+          'owner_username',
+          'owner_avatar_url',
+        },
+        integers: const {'id', 'vid', 'owner_uid'},
+      );
+
+  /// Invitation identifier for accepting or rejecting the invitation.
+  String? get id => string('id');
+
+  /// Video identifier.
+  String? get videoId => string('vid');
+
+  /// Video title.
+  String? get videoTitle => string('video_title');
+
+  /// Proposed credit.
+  String? get role => string('role');
+
+  /// Invitation time in the API's original format.
+  String? get invitedAt => string('invited_at');
+
+  /// Video owner's account identifier.
+  String? get ownerId => string('owner_uid');
+
+  /// Video owner's display name.
+  String? get ownerName => string('owner_username');
+
+  /// Video owner's avatar.
+  String? get ownerAvatarUrl => string('owner_avatar_url');
+}
+
 /// A message returned by the OTTOchat room-history endpoint.
 class ChatMessage extends _ObservedApiObject {
   /// Creates a chat history message from decoded JSON.

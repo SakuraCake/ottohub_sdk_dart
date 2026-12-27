@@ -2,6 +2,15 @@
 
 调查日期：2026-12-15（Asia/Shanghai）
 
+### 2026-12-27 消息与自动回复复核
+
+本次对照[主站](https://www.ottohub.cn/)加载的 index-BZ8SJwhI.js、MessageView-CfO6eXgM.js、SettingsFollowingView-D1SF5AyJ.js 和 videoStaffApi-BM5KDgOf.js。以下为网页端调用记录，未用真实账号写入。
+
+- 关注自动回复 GET、PUT、DELETE 返回 configured、enabled、message。PUT 提交 token、数字 enabled（0 或 1）和 message。官网允许停用时保留原文，启用时要求非空，最多 222 个 UTF-16 代码单元。DELETE 只提交 token。
+- 评论通知支持 kind、content_type、is_read，提及支持 context_type、content_type、is_read。两类均有单条和全部已读 PATCH。未观察到独立的获赞通知列表或计数。
+- 会话列表、私信详情和审核日志只观察到 GET，无法确认读取是否影响服务端未读状态。旧版 SDK 的会话 PATCH 方法保留兼容，未找到官网调用依据。
+- 参演邀请用 invite_list 和 total_count，条目含 id、vid、video_title、role、invited_at、owner_uid、owner_username 和 owner_avatar_url。
+
 ### 2026-12-18 消息接口复核
 
 登录态只读实测：会话列表 `num=20`、`24` 返回 HTTP 400，`num=5`、`12` 成功；官网使用 12。会话详情 `GET /api/im/conversations/{uid}/messages` 支持每页 20 条，返回 `data.message_list`，条目包含 `msg_id`、`sender`、`receiver`、`sender_name`、`sender_avatar_url`、`receiver_name`、`receiver_avatar_url`、`content`、`time`、`is_read`。会话列表包含 UID 0；其详情 HTTP 200、样本发送方均为 0，SDK 将其作为系统通知会话。当前官网使用 `POST /api/im/messages` 发送消息，该路径的 GET 不可用。以下旧记录保留原调查时的观测。
@@ -219,7 +228,7 @@
 
 `client.moderation` 的审核队列与决定方法按官网前端路由、参数和响应列表键建模。当前可用账号不具备审核员权限，队列读取实测返回 HTTP 403 `not_reviewer`，所以成功队列响应及批准、驳回操作均未实测。审核通知日志和未读计数的认证态只读响应已确认。队列与决定方法的字段仍以官网前端观察为依据，服务端成功响应尚待审核员账号验证。
 
-| GET/PATCH | `/api/im/conversations`, `/api/im/conversations/{uid}/messages`, `/api/im/unread-count` | 私信会话列表、会话消息和未读数 |
+| GET | `/api/im/conversations`, `/api/im/conversations/{uid}/messages`, `/api/im/unread-count` | 私信会话列表、会话消息和未读数 |
 | POST/DELETE | `/api/im/messages`, `/api/im/messages/{id}` | 发送与删除指定消息。删除时 JSON body 含 `token` |
 | GET/PATCH | `/api/im/comment-replies`, `/api/im/comment-replies/unread-count`, `/api/im/comment-replies/{id}/read`, `/api/im/comment-replies/read-all` | 评论回复通知和已读状态 |
 | GET/PATCH | `/api/im/mentions`, `/api/im/mentions/unread-count`, `/api/im/mentions/{id}/read`, `/api/im/mentions/read-all` | @提及通知和已读状态 |
